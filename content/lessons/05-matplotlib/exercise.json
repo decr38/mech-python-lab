@@ -1,0 +1,108 @@
+{
+  "id": "ex-05-matplotlib",
+  "title": "随堂任务：振动时域波形",
+  "summary": "读振动 CSV，算峰值索引和时间，用 fig/ax 画波形、标峰值，并保存 PNG。",
+  "packages": ["numpy", "pandas", "matplotlib"],
+  "starterCode": "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\nvib = pd.read_csv(\"data/vibration.csv\")\ntime_s = vib[\"time_s\"].to_numpy()\naccel_g = vib[\"accel_g\"].to_numpy()\n\n# TODO 1：找 |accel_g| 最大的索引；注意不是 accel_g 的最大值\npeak_idx = 0\npeak_time_s = 0.0\npeak_accel_g = 0.0\n\n# TODO 2：画波形、标峰值，并设置标题、轴标签、网格、图例\nfig, ax = plt.subplots(figsize=(8, 4))\n# ax.plot(...)\n# ax.scatter(...)\n# ax.set_title(\"Bearing Housing Vibration\")\n# ax.set_xlabel(\"Time (s)\")\n# ax.set_ylabel(\"Acceleration (g)\")\n# ax.grid(True, alpha=0.3)\n# ax.legend()\n\n# TODO 3：保存到 outputs/vibration.png，dpi=130\n# fig.savefig(\"outputs/vibration.png\", dpi=130)\n\n# 可选：打印峰值，方便和图上核对\nprint(f\"peak: t = {peak_time_s:.5f} s, a = {peak_accel_g:.4f} g\")\n",
+  "solution": "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\nvib = pd.read_csv(\"data/vibration.csv\")\ntime_s = vib[\"time_s\"].to_numpy()\naccel_g = vib[\"accel_g\"].to_numpy()\n\npeak_idx = int(np.argmax(np.abs(accel_g)))\npeak_time_s = float(time_s[peak_idx])\npeak_accel_g = float(accel_g[peak_idx])\n\nfig, ax = plt.subplots(figsize=(8, 4))\nax.plot(time_s, accel_g, linewidth=1.2, label=\"Acceleration\")\nax.scatter([peak_time_s], [peak_accel_g], color=\"tab:red\", s=30, zorder=3, label=\"Peak\")\nax.set_title(\"Bearing Housing Vibration\")\nax.set_xlabel(\"Time (s)\")\nax.set_ylabel(\"Acceleration (g)\")\nax.grid(True, alpha=0.3)\nax.legend(loc=\"upper right\")\nfig.tight_layout()\nfig.savefig(\"outputs/vibration.png\", dpi=130)\n\nprint(f\"peak: t = {peak_time_s:.5f} s, a = {peak_accel_g:.4f} g\")\n",
+  "checks": [
+    {
+      "id": "l5-index",
+      "label": "峰值索引 peak_idx 正确",
+      "type": "var",
+      "name": "peak_idx",
+      "op": "equal",
+      "expected": 691,
+      "targets": ["peak_idx"],
+      "hint": "用 int(np.argmax(np.abs(accel_g)))。如果得到另一个索引，检查是否漏了 abs 或用了错误的列。"
+    },
+    {
+      "id": "l5-time",
+      "label": "峰值时间 peak_time_s 正确（约 1.15167 s）",
+      "type": "var",
+      "name": "peak_time_s",
+      "op": "close",
+      "expected": 1.15167,
+      "tol": 0.0002,
+      "targets": ["peak_time_s"],
+      "hint": "用 time_s[peak_idx] 取时间；确保 peak_idx 是上面找出的那个索引。"
+    },
+    {
+      "id": "l5-accel",
+      "label": "峰值加速度 peak_accel_g 正确（约 -2.2499 g，带符号）",
+      "type": "var",
+      "name": "peak_accel_g",
+      "op": "close",
+      "expected": -2.249917,
+      "tol": 0.0005,
+      "targets": ["peak_accel_g"],
+      "hint": "峰值加速度取 accel_g[peak_idx] 的带符号值。这份数据的最大 |a| 是一个负峰，应约等于 -2.2499；若得到正数，可能找的是最大正峰。"
+    },
+    {
+      "id": "l5-plot-line",
+      "label": "ax.plot 画了完整波形（1201 个点）",
+      "type": "expr",
+      "expr": "len(ax.lines) >= 1 and len(ax.lines[0].get_xdata()) == len(time_s)",
+      "op": "truthy",
+      "targets": ["ax.plot", "ax"],
+      "hint": "用 ax.plot(time_s, accel_g, ...) 画第一条线。检查是否只画了部分数据。"
+    },
+    {
+      "id": "l5-scatter",
+      "label": "ax.scatter 标出了峰值点",
+      "type": "expr",
+      "expr": "len(ax.collections) >= 1",
+      "op": "truthy",
+      "targets": ["ax.scatter", "ax"],
+      "hint": "用 ax.scatter([peak_time_s], [peak_accel_g], ...) 画峰值点。np.argmax 找到的索引要转成时间与加速度两个变量。"
+    },
+    {
+      "id": "l5-title",
+      "label": "图标题包含 Bearing Housing Vibration",
+      "type": "expr",
+      "expr": "ax.get_title()",
+      "op": "contains",
+      "expected": "Bearing Housing Vibration",
+      "targets": ["ax.set_title", "ax"],
+      "hint": "用 ax.set_title(\"Bearing Housing Vibration\") 设置标题。"
+    },
+    {
+      "id": "l5-xlabel",
+      "label": "横轴标签为 Time (s)",
+      "type": "expr",
+      "expr": "ax.get_xlabel()",
+      "op": "equal",
+      "expected": "Time (s)",
+      "targets": ["ax.set_xlabel", "ax"],
+      "hint": "用 ax.set_xlabel(\"Time (s)\") 设置横轴标签，包含单位 s。"
+    },
+    {
+      "id": "l5-ylabel",
+      "label": "纵轴标签为 Acceleration (g)",
+      "type": "expr",
+      "expr": "ax.get_ylabel()",
+      "op": "equal",
+      "expected": "Acceleration (g)",
+      "targets": ["ax.set_ylabel", "ax"],
+      "hint": "用 ax.set_ylabel(\"Acceleration (g)\") 设置纵轴标签，包含单位 g。"
+    },
+    {
+      "id": "l5-legend",
+      "label": "图上存在图例",
+      "type": "expr",
+      "expr": "ax.get_legend() is not None",
+      "op": "truthy",
+      "targets": ["ax.legend", "ax"],
+      "hint": "给 ax.plot 和 ax.scatter 都加 label，再调用 ax.legend()。没有 label 时，图例可能是空的。"
+    },
+    {
+      "id": "l5-file",
+      "label": "已生成 outputs/vibration.png",
+      "type": "file",
+      "path": "outputs/vibration.png",
+      "min_bytes": 4000,
+      "targets": ["fig.savefig", "savefig", "fig"],
+      "hint": "用 fig.savefig(\"outputs/vibration.png\", dpi=130)。确认保存动作在所有标注设置之后执行。"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "title": "机械生 Python 实验室",
+  "tagline": "不学完整个 Python，只学机械现场够用的那部分。",
+  "dataFiles": [
+    "data/incoming_inspection.xlsx",
+    "data/vibration.csv",
+    "data/tensile_curves.csv",
+    "data/specimen_meta.xlsx"
+  ],
+  "modules": [
+    {
+      "id": "01-basics",
+      "kind": "lesson",
+      "label": "第 1 课",
+      "title": "公式变代码：变量、运算与判断",
+      "shortTitle": "公式变代码",
+      "summary": "把一根圆钢的直径、长度和密度变成可复算的质量，并做一次搬运判断。",
+      "outcome": "能写出一个带单位换算、格式化输出和 if 判断的工程计算脚本。",
+      "duration": "25 分钟",
+      "topics": ["变量", "算术", "f-string", "if"],
+      "file": "lessons/01-basics/lesson.md",
+      "exercise": "lessons/01-basics/exercise.json"
+    },
+    {
+      "id": "02-lists-functions",
+      "kind": "lesson",
+      "label": "第 2 课",
+      "title": "一批孔径：列表、循环与函数",
+      "shortTitle": "列表与函数",
+      "summary": "用列表保存一批孔径测量值，写一个合格判定函数，算出合格率和超差清单。",
+      "outcome": "能把重复的逐个判断封装成函数，用循环或列表推导批量处理一组测量值。",
+      "duration": "30 分钟",
+      "topics": ["list", "for", "def", "return"],
+      "file": "lessons/02-lists-functions/lesson.md",
+      "exercise": "lessons/02-lists-functions/exercise.json"
+    },
+    {
+      "id": "03-numpy",
+      "kind": "lesson",
+      "label": "第 3 课",
+      "title": "尺寸数据：NumPy 数组与 Cpk",
+      "shortTitle": "NumPy 与 Cpk",
+      "summary": "用数组一次性处理 20 个孔径，算均值、样本标准差、超差数量和过程能力指数 Cpk。",
+      "outcome": "会用布尔掩码筛数据，能区分总体/样本标准差，并读懂 Cpk 这个工程指标。",
+      "duration": "35 分钟",
+      "topics": ["ndarray", "布尔掩码", "std(ddof=1)", "Cpk"],
+      "file": "lessons/03-numpy/lesson.md",
+      "exercise": "lessons/03-numpy/exercise.json"
+    },
+    {
+      "id": "04-pandas",
+      "kind": "lesson",
+      "label": "第 4 课",
+      "title": "来料检验：pandas 读表、筛选与分组",
+      "shortTitle": "pandas 读表",
+      "summary": "读取一份 Excel 检验记录，算偏差、判合格、筛选超差零件，并按供应商汇总合格率。",
+      "outcome": "能读写 CSV/Excel，新增列、布尔筛选、groupby 聚合，并把结果导出成文件。",
+      "duration": "40 分钟",
+      "topics": ["read_excel", "布尔筛选", "groupby", "to_csv"],
+      "file": "lessons/04-pandas/lesson.md",
+      "exercise": "lessons/04-pandas/exercise.json"
+    },
+    {
+      "id": "05-matplotlib",
+      "kind": "lesson",
+      "label": "第 5 课",
+      "title": "振动信号：matplotlib 画一张能读的图",
+      "shortTitle": "matplotlib 画图",
+      "summary": "读取轴承座振动数据，画出时域波形，标出峰值点，并保存成 PNG。",
+      "outcome": "会用 fig/ax 画图、写标题和单位、标峰值、加图例并保存；知道浏览器里中文字体的坑。",
+      "duration": "35 分钟",
+      "topics": ["fig, ax", "plot", "scatter", "savefig"],
+      "file": "lessons/05-matplotlib/lesson.md",
+      "exercise": "lessons/05-matplotlib/exercise.json"
+    },
+    {
+      "id": "project-tensile",
+      "kind": "project",
+      "label": "综合项目",
+      "title": "拉伸试验：从 CSV 到工程报告",
+      "shortTitle": "拉伸试验项目",
+      "summary": "合并曲线数据与试样信息，算出 E、Rp0.2、Rm、A，画两张图，并导出 CSV 和 Excel。",
+      "outcome": "独立跑通一条“读取 → 计算 → 画图 → 导出”的小型数据处理流水线。",
+      "duration": "60–90 分钟",
+      "topics": ["merge", "工程应力-应变", "Rp0.2", "多图导出"],
+      "file": "project/lesson.md",
+      "exercise": "project/exercise.json"
+    }
+  ]
+}

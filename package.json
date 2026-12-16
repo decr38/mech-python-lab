@@ -1,0 +1,13 @@
+{
+  "name": "mech-python-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "面向机械专业本科生的纯前端 Python 自学网站（Pyodide）。",
+  "scripts": {
+    "serve": "python -m http.server 8000",
+    "test:python": "python tests/test_harness.py",
+    "test:browser": "node tests/browser_smoke.mjs",
+    "check": "node tests/check_syntax.mjs"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "ex-01-basics",
+  "title": "随堂任务：圆钢质量与搬运判断",
+  "summary": "用变量、单位换算、f-string 和 if，把圆钢体积、质量与搬运判断算出来。",
+  "packages": [],
+  "starterCode": "import math\n\n# 已知：45 钢圆棒，直径 40 mm，长度 250 mm，密度 7.85 g/cm³\nd_mm = 40\nL_mm = 250\nrho = 7.85\n\n# TODO 1：把 mm 换算成 cm，计算圆棒体积 volume_cm3（cm³）\n# 提示：V = π * (d / 2) ** 2 * L\nvolume_cm3 = 0.0\n\n# TODO 2：用体积和密度算质量 mass_kg（kg）\n# 提示：V(cm³) * rho(g/cm³) 得到 g，再除以 1000\nmass_kg = 0.0\n\n# TODO 3：mass_kg > 2.0 时给 decision 赋 \"需要两人搬运\"，否则赋 \"单人可搬运\"\ndecision = \"\"\n\n# TODO 4：按下面的格式打印一行\n# 体积 314.16 cm³，质量 2.466 kg，需要两人搬运\nprint(f\"体积 {volume_cm3:.2f} cm³，质量 {mass_kg:.3f} kg，{decision}\")\n",
+  "solution": "import math\n\n# 已知：45 钢圆棒，直径 40 mm，长度 250 mm，密度 7.85 g/cm³\nd_mm = 40\nL_mm = 250\nrho = 7.85  # g/cm³\n\n# 1. 先统一单位：mm -> cm\nd_cm = d_mm / 10\nL_cm = L_mm / 10\nvolume_cm3 = math.pi * (d_cm / 2) ** 2 * L_cm\n\n# 2. 体积(cm³) × 密度(g/cm³) = 质量(g)，再换算成 kg\nmass_kg = volume_cm3 * rho / 1000\n\n# 3. 超过 2 kg 需要两人搬运\nif mass_kg > 2.0:\n    decision = \"需要两人搬运\"\nelse:\n    decision = \"单人可搬运\"\n\nprint(f\"体积 {volume_cm3:.2f} cm³，质量 {mass_kg:.3f} kg，{decision}\")\n",
+  "checks": [
+    {
+      "id": "l1-volume",
+      "label": "体积 volume_cm3 正确（约 314.16 cm³）",
+      "type": "var",
+      "name": "volume_cm3",
+      "op": "close",
+      "expected": 314.1592653589793,
+      "tol": 0.01,
+      "targets": ["volume_cm3"],
+      "hint": "先把直径和长度都换成 cm：d_cm = 40 / 10，L_cm = 250 / 10；再用 V = math.pi * (d_cm / 2) ** 2 * L_cm。"
+    },
+    {
+      "id": "l1-mass",
+      "label": "质量 mass_kg 正确（约 2.466 kg）",
+      "type": "var",
+      "name": "mass_kg",
+      "op": "close",
+      "expected": 2.466150233067988,
+      "tol": 0.002,
+      "targets": ["mass_kg"],
+      "hint": "质量(g) = 体积(cm³) × 密度(g/cm³)；题目要 kg，所以还要除以 1000。检查公式里有没有把 mm 当 cm。"
+    },
+    {
+      "id": "l1-decision",
+      "label": "decision 判断正确",
+      "type": "var",
+      "name": "decision",
+      "op": "equal",
+      "expected": "需要两人搬运",
+      "targets": ["decision"],
+      "hint": "约 2.466 kg 大于 2.0，所以 if 的条件应成立。注意比较符号用 >，判断字符串别写错字。"
+    },
+    {
+      "id": "l1-output",
+      "label": "输出包含规定的体积、质量和判断",
+      "type": "stdout",
+      "op": "contains",
+      "expected": "体积 314.16 cm³，质量 2.466 kg，需要两人搬运",
+      "hint": "按题目给的那一行 f-string 打印：体积保留 2 位、质量保留 3 位，用中文逗号和 cm³。检查变量是否已经算对。"
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+{
+  "id": "ex-project-tensile",
+  "title": "综合项目：拉伸试验数据处理",
+  "summary": "读取曲线 CSV 与试样 Excel，算 E、Rp0.2、Rm、A，画双子图，并导出 CSV 和 Excel。",
+  "packages": ["numpy", "pandas", "matplotlib", "openpyxl"],
+  "starterCode": "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\n\ndef find_rp02(strain, stress, E_MPa, offset=0.002):\n    \"\"\"用偏移线交点求 Rp0.2，返回 MPa。输入应变用小数，E 用 MPa。\"\"\"\n    diff = stress - E_MPa * (strain - offset)\n    for i in range(len(diff) - 1):\n        if diff[i] > 0 and diff[i + 1] <= 0:\n            w = diff[i] / (diff[i] - diff[i + 1])\n            return float(stress[i] + w * (stress[i + 1] - stress[i]))\n    return float(\"nan\")\n\n\n# 1. 读取两份输入文件\ncurves_raw = pd.read_csv(\"data/tensile_curves.csv\")\nmeta = pd.read_excel(\"data/specimen_meta.xlsx\", sheet_name=\"specimens\")\n\n# TODO 1：合并、计算 area_mm2 / stress_MPa / strain，按 specimen 和 strain 排序\n# 提示：应力 = force_kN * 1000 / area_mm2；应变 = displacement_mm / gauge_length_mm\n# curves = ...\n\n# TODO 2：按 specimen 分组，拟合 E，算 Rp0.2 / Rm / A_pct，组装 summary\n# 条件：strain <= 0.002 的点做一次 np.polyfit(..., 1)；斜率单位 MPa，E_GPa = slope / 1000\n# 列顺序：specimen, material, E_GPa, Rp02_MPa, Rm_MPa, A_pct；按 specimen 排序\n# rows = []\n# for specimen, group in curves.groupby(\"specimen\", sort=True):\n#     ...\n# summary = ...\n\n# TODO 3：画图：左边四条 stress-strain 曲线，右边 Rm 柱状图\n# fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))\n# 左图标题 \"Engineering stress-strain curves\"，x \"Engineering strain (%)\"，y \"Engineering stress (MPa)\"\n# 右图标题 \"Ultimate tensile strength\"，x \"Specimen\"，y \"Rm (MPa)\"\n# fig.savefig(\"outputs/tensile_report.png\", dpi=140)\n\n# TODO 4：导出并打印\n# summary.to_csv(\"outputs/summary.csv\", index=False)\n# summary.to_excel(\"outputs/summary.xlsx\", index=False)\n# print(summary)\n\nprint(summary)\n",
+  "solution": "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\n\ndef find_rp02(strain, stress, E_MPa, offset=0.002):\n    \"\"\"用偏移线交点求 Rp0.2，返回 MPa。输入应变用小数，E 用 MPa。\"\"\"\n    diff = stress - E_MPa * (strain - offset)\n    for i in range(len(diff) - 1):\n        if diff[i] > 0 and diff[i + 1] <= 0:\n            w = diff[i] / (diff[i] - diff[i + 1])\n            return float(stress[i] + w * (stress[i + 1] - stress[i]))\n    return float(\"nan\")\n\n\n# 1. 读取并合并\ncurves_raw = pd.read_csv(\"data/tensile_curves.csv\")\nmeta = pd.read_excel(\"data/specimen_meta.xlsx\", sheet_name=\"specimens\")\n\ncurves = curves_raw.merge(meta, on=\"specimen\", how=\"left\")\ncurves[\"area_mm2\"] = np.pi * (curves[\"diameter_mm\"] / 2) ** 2\ncurves[\"stress_MPa\"] = curves[\"force_kN\"] * 1000 / curves[\"area_mm2\"]\ncurves[\"strain\"] = curves[\"displacement_mm\"] / curves[\"gauge_length_mm\"]\ncurves = curves.sort_values([\"specimen\", \"strain\"]).reset_index(drop=True)\n\n# 2. 逐试样计算指标\nrows = []\n\nfor specimen, group in curves.groupby(\"specimen\", sort=True):\n    group = group.sort_values(\"strain\").reset_index(drop=True)\n\n    linear = group.loc[group[\"strain\"] <= 0.002]\n    slope, _ = np.polyfit(linear[\"strain\"], linear[\"stress_MPa\"], 1)\n\n    rp02 = find_rp02(\n        group[\"strain\"].to_numpy(),\n        group[\"stress_MPa\"].to_numpy(),\n        slope,\n    )\n\n    rows.append(\n        {\n            \"specimen\": specimen,\n            \"material\": group[\"material\"].iloc[0],\n            \"E_GPa\": round(slope / 1000, 2),\n            \"Rp02_MPa\": round(rp02, 2),\n            \"Rm_MPa\": round(float(group[\"stress_MPa\"].max()), 2),\n            \"A_pct\": round(float(group[\"strain\"].max() * 100), 2),\n        }\n    )\n\nsummary = (\n    pd.DataFrame(\n        rows,\n        columns=[\"specimen\", \"material\", \"E_GPa\", \"Rp02_MPa\", \"Rm_MPa\", \"A_pct\"],\n    )\n    .sort_values(\"specimen\")\n    .reset_index(drop=True)\n)\n\n# 3. 画图并保存\nfig, axes = plt.subplots(1, 2, figsize=(11, 4.2))\ncolors = {\"AL1\": \"#76a8a3\", \"AL2\": \"#0f6b66\", \"S1\": \"#e6a27b\", \"S2\": \"#c4471d\"}\n\nfor specimen, group in curves.groupby(\"specimen\", sort=True):\n    axes[0].plot(\n        group[\"strain\"] * 100,\n        group[\"stress_MPa\"],\n        linewidth=1.7,\n        color=colors.get(specimen),\n        label=specimen,\n    )\n\naxes[0].set_title(\"Engineering stress-strain curves\")\naxes[0].set_xlabel(\"Engineering strain (%)\")\naxes[0].set_ylabel(\"Engineering stress (MPa)\")\naxes[0].legend(title=\"Specimen\", loc=\"lower right\")\naxes[0].grid(True, alpha=0.3)\n\naxes[1].bar(\n    summary[\"specimen\"],\n    summary[\"Rm_MPa\"],\n    color=[\"#76a8a3\", \"#0f6b66\", \"#e6a27b\", \"#c4471d\"],\n    width=0.62,\n)\naxes[1].set_title(\"Ultimate tensile strength\")\naxes[1].set_xlabel(\"Specimen\")\naxes[1].set_ylabel(\"Rm (MPa)\")\naxes[1].set_ylim(0, 660)\naxes[1].grid(True, axis=\"y\", alpha=0.3)\n\nfor i, value in enumerate(summary[\"Rm_MPa\"]):\n    axes[1].text(i, value + 8, f\"{value:.0f}\", ha=\"center\", va=\"bottom\", fontsize=9)\n\nfig.tight_layout()\nfig.savefig(\"outputs/tensile_report.png\", dpi=140)\n\n# 4. 导出并打印\nsummary.to_csv(\"outputs/summary.csv\", index=False)\nsummary.to_excel(\"outputs/summary.xlsx\", index=False)\nprint(summary.to_string(index=False))\n",
+  "checks": [
+    {
+      "id": "p-curves-rows",
+      "label": "curves 合并后为 328 行",
+      "type": "expr",
+      "expr": "curves.shape[0]",
+      "op": "equal",
+      "expected": 328,
+      "targets": ["curves"],
+      "hint": "用 curves_raw.merge(meta, on=\"specimen\", how=\"left\")。328 = 4 个试样 × 82 个加载点，检查是否误用了 inner/outer 或重复合并。"
+    },
+    {
+      "id": "p-curves-columns",
+      "label": "curves 含 area_mm2、stress_MPa、strain 三列",
+      "type": "expr",
+      "expr": "{\"area_mm2\", \"stress_MPa\", \"strain\"}.issubset(set(curves.columns))",
+      "op": "truthy",
+      "targets": ["curves"],
+      "hint": "面积 = np.pi * (diameter_mm / 2) ** 2；应力 = force_kN * 1000 / area_mm2；应变 = displacement_mm / gauge_length_mm。"
+    },
+    {
+      "id": "p-curves-nan",
+      "label": "curves 的关键列没有缺失值",
+      "type": "expr",
+      "expr": "int(curves[[\"area_mm2\", \"stress_MPa\", \"strain\"]].isna().sum().sum())",
+      "op": "equal",
+      "expected": 0,
+      "targets": ["curves"],
+      "hint": "如果有缺失，通常是 specimen 编号在 Excel 和 CSV 中对不上，或 merge 的方向写错。先看 curves[['specimen']].isna().sum()。"
+    },
+    {
+      "id": "p-summary-columns",
+      "label": "summary 的列名与顺序正确",
+      "type": "expr",
+      "expr": "list(summary.columns)",
+      "op": "equal",
+      "expected": ["specimen", "material", "E_GPa", "Rp02_MPa", "Rm_MPa", "A_pct"],
+      "targets": ["summary"],
+      "hint": "列顺序为 specimen, material, E_GPa, Rp02_MPa, Rm_MPa, A_pct。检查 DataFrame 构造时的 columns 参数。"
+    },
+    {
+      "id": "p-summary-order",
+      "label": "summary 按试样编号排序（AL1, AL2, S1, S2）",
+      "type": "expr",
+      "expr": "list(summary[\"specimen\"])",
+      "op": "equal",
+      "expected": ["AL1", "AL2", "S1", "S2"],
+      "targets": ["summary"],
+      "hint": "在最后用 .sort_values(\"specimen\").reset_index(drop=True)，让试样顺序和验收一致。"
+    },
+    {
+      "id": "p-summary-E",
+      "label": "E_GPa 四个值正确",
+      "type": "expr",
+      "expr": "summary[\"E_GPa\"].tolist()",
+      "op": "close",
+      "expected": [68.96, 70.32, 205.05, 208.26],
+      "tol": 1.5,
+      "targets": ["summary"],
+      "hint": "每个试样只用 strain <= 0.002 的点做 np.polyfit(strain, stress, 1)，斜率除以 1000。若数值量级不对，检查拟合时有没有把应变乘 100。"
+    },
+    {
+      "id": "p-summary-rp",
+      "label": "Rp02_MPa 四个值正确",
+      "type": "expr",
+      "expr": "summary[\"Rp02_MPa\"].tolist()",
+      "op": "close",
+      "expected": [263.31, 267.98, 379.76, 388.44],
+      "tol": 6.0,
+      "targets": ["summary"],
+      "hint": "用 find_rp02(..., slope) 计算，传给函数的 E 必须是 MPa（不是 GPa）。检查应变是否按升序排列，以及是否传入了正确的应力列。"
+    },
+    {
+      "id": "p-summary-rm",
+      "label": "Rm_MPa 四个值正确",
+      "type": "expr",
+      "expr": "summary[\"Rm_MPa\"].tolist()",
+      "op": "close",
+      "expected": [310.09, 315.88, 580.23, 592.24],
+      "tol": 2.0,
+      "targets": ["summary"],
+      "hint": "Rm 是每个试样 stress_MPa 的最大值，不是最后一个点的应力。"
+    },
+    {
+      "id": "p-summary-a",
+      "label": "A_pct 四个值正确",
+      "type": "expr",
+      "expr": "summary[\"A_pct\"].tolist()",
+      "op": "close",
+      "expected": [13.0, 14.0, 24.0, 25.0],
+      "tol": 0.2,
+      "targets": ["summary"],
+      "hint": "A_pct = 每个试样最大 strain × 100。注意不是 0.002 的 0.2%，也不是面积。"
+    },
+    {
+      "id": "p-fig-axes",
+      "label": "图中有两个子图",
+      "type": "expr",
+      "expr": "len(axes)",
+      "op": "equal",
+      "expected": 2,
+      "targets": ["plt.subplots", "axes"],
+      "hint": "用 fig, axes = plt.subplots(1, 2, figsize=(11, 4.2)) 创建左右两个坐标系。"
+    },
+    {
+      "id": "p-fig-left-title",
+      "label": "左图标题含 stress-strain",
+      "type": "expr",
+      "expr": "axes[0].get_title()",
+      "op": "contains",
+      "expected": "stress-strain",
+      "targets": ["axes[0].set_title", "subplots", "axes"],
+      "hint": "用 axes[0].set_title(\"Engineering stress-strain curves\")。"
+    },
+    {
+      "id": "p-fig-left-x",
+      "label": "左图横轴为 Engineering strain (%)",
+      "type": "expr",
+      "expr": "axes[0].get_xlabel()",
+      "op": "equal",
+      "expected": "Engineering strain (%)",
+      "targets": ["axes[0].set_xlabel", "subplots", "axes"],
+      "hint": "用 axes[0].set_xlabel(\"Engineering strain (%)\")。横轴数据是 strain*100，标签要注明百分号。"
+    },
+    {
+      "id": "p-fig-left-y",
+      "label": "左图纵轴为 Engineering stress (MPa)",
+      "type": "expr",
+      "expr": "axes[0].get_ylabel()",
+      "op": "equal",
+      "expected": "Engineering stress (MPa)",
+      "targets": ["axes[0].set_ylabel", "subplots", "axes"],
+      "hint": "用 axes[0].set_ylabel(\"Engineering stress (MPa)\")。"
+    },
+    {
+      "id": "p-fig-left-lines",
+      "label": "左图画了 4 条曲线",
+      "type": "expr",
+      "expr": "len(axes[0].lines) >= 4",
+      "op": "truthy",
+      "targets": ["axes[0].plot", "subplots", "axes"],
+      "hint": "对 curves.groupby(\"specimen\") 的每个组，在 axes[0] 上调用一次 plot。检查是否把四个试样画到了四条线下。"
+    },
+    {
+      "id": "p-fig-right-title",
+      "label": "右图标题含 Ultimate tensile strength",
+      "type": "expr",
+      "expr": "axes[1].get_title()",
+      "op": "contains",
+      "expected": "Ultimate tensile strength",
+      "targets": ["axes[1].set_title", "subplots", "axes"],
+      "hint": "用 axes[1].set_title(\"Ultimate tensile strength\")。"
+    },
+    {
+      "id": "p-fig-right-x",
+      "label": "右图横轴为 Specimen",
+      "type": "expr",
+      "expr": "axes[1].get_xlabel()",
+      "op": "equal",
+      "expected": "Specimen",
+      "targets": ["axes[1].set_xlabel", "subplots", "axes"],
+      "hint": "用 axes[1].set_xlabel(\"Specimen\")。"
+    },
+    {
+      "id": "p-fig-right-y",
+      "label": "右图纵轴为 Rm (MPa)",
+      "type": "expr",
+      "expr": "axes[1].get_ylabel()",
+      "op": "equal",
+      "expected": "Rm (MPa)",
+      "targets": ["axes[1].set_ylabel", "subplots", "axes"],
+      "hint": "用 axes[1].set_ylabel(\"Rm (MPa)\")。"
+    },
+    {
+      "id": "p-fig-right-bars",
+      "label": "右图画了 4 根 Rm 柱",
+      "type": "expr",
+      "expr": "len(axes[1].patches) >= 4",
+      "op": "truthy",
+      "targets": ["axes[1].bar", "subplots", "axes"],
+      "hint": "用 axes[1].bar(summary[\"specimen\"], summary[\"Rm_MPa\"])。patches 为空通常是因为用了 plot 而不是 bar。"
+    },
+    {
+      "id": "p-file-png",
+      "label": "已生成 outputs/tensile_report.png",
+      "type": "file",
+      "path": "outputs/tensile_report.png",
+      "min_bytes": 7000,
+      "targets": ["fig.savefig", "savefig", "fig"],
+      "hint": "用 fig.savefig(\"outputs/tensile_report.png\", dpi=140)，并确保 savefig 在添加完标题、曲线和柱状图之后执行。"
+    },
+    {
+      "id": "p-file-csv",
+      "label": "已生成 outputs/summary.csv",
+      "type": "file",
+      "path": "outputs/summary.csv",
+      "min_bytes": 80,
+      "targets": ["summary.to_csv", "to_csv", "summary"],
+      "hint": "用 summary.to_csv(\"outputs/summary.csv\", index=False)。"
+    },
+    {
+      "id": "p-file-xlsx",
+      "label": "已生成 outputs/summary.xlsx",
+      "type": "file",
+      "path": "outputs/summary.xlsx",
+      "min_bytes": 2000,
+      "targets": ["summary.to_excel", "to_excel", "summary"],
+      "hint": "用 summary.to_excel(\"outputs/summary.xlsx\", index=False)。本网站已内置 openpyxl；第一次运行可能多等几秒。"
+    },
+    {
+      "id": "p-readback-csv",
+      "label": "CSV 读回后的 Rm_MPa 正确",
+      "type": "expr",
+      "expr": "pd.read_csv(\"outputs/summary.csv\")[\"Rm_MPa\"].tolist()",
+      "op": "close",
+      "expected": [310.09, 315.88, 580.23, 592.24],
+      "tol": 0.2,
+      "targets": ["summary.to_csv", "to_csv", "summary"],
+      "hint": "确认 CSV 中写入的是 summary，并且没有把行号写进去影响读回。先检查 summary 本身是否正确。"
+    },
+    {
+      "id": "p-readback-xlsx",
+      "label": "Excel 读回后的 E_GPa 正确",
+      "type": "expr",
+      "expr": "pd.read_excel(\"outputs/summary.xlsx\")[\"E_GPa\"].tolist()",
+      "op": "close",
+      "expected": [68.96, 70.32, 205.05, 208.26],
+      "tol": 0.5,
+      "targets": ["summary.to_excel", "to_excel", "summary"],
+      "hint": "确认两个导出文件都来自同一个 summary，且 to_excel 的路径是 outputs/summary.xlsx。"
+    },
+    {
+      "id": "p-stdout",
+      "label": "输出中打印了 summary",
+      "type": "stdout",
+      "op": "contains",
+      "expected": "Rp02_MPa",
+      "hint": "保留 print(summary) 或 print(summary.to_string(index=False))，这样报告里能看到六列和四个试样。"
+    }
+  ]
+}

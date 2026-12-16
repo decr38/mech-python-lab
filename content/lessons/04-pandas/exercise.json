@@ -1,0 +1,136 @@
+{
+  "id": "ex-04-pandas",
+  "title": "随堂任务：来料检验汇总",
+  "summary": "读 Excel、算偏差与合格标记、筛选超差零件、按供应商分组，并导出 CSV。",
+  "packages": ["pandas", "openpyxl"],
+  "starterCode": "import pandas as pd\n\n# TODO 1：读取 data/incoming_inspection.xlsx 的 inspection 工作表\ninspection = pd.DataFrame()\n\n# TODO 2：新增 deviation_mm 和 passed 两列\n# 偏差 = measured_mm - nominal_mm；合格条件：偏差绝对值 <= 0.05\n\n# TODO 3：筛出不合格的行，只保留四列，按 part_id 排序并重置行号\n# 列顺序：part_id, supplier, measured_mm, deviation_mm\nfailed = pd.DataFrame()\n\n# TODO 4：按 supplier 分组统计\n# 列：supplier, inspected, pass_rate（pass_rate 用 0~1 的比例）\nby_supplier = pd.DataFrame()\n\n# TODO 5：把 failed 导出到 outputs/failed_parts.csv（不写行号）\n\nprint(by_supplier)\nprint(f\"超差零件：{len(failed)} 件\")\n",
+  "solution": "import pandas as pd\n\ninspection = pd.read_excel(\n    \"data/incoming_inspection.xlsx\",\n    sheet_name=\"inspection\",\n)\n\ninspection[\"deviation_mm\"] = inspection[\"measured_mm\"] - inspection[\"nominal_mm\"]\ninspection[\"passed\"] = inspection[\"deviation_mm\"].abs() <= 0.05\n\nfailed_columns = [\"part_id\", \"supplier\", \"measured_mm\", \"deviation_mm\"]\nfailed = inspection.loc[~inspection[\"passed\"], failed_columns]\nfailed = failed.sort_values(\"part_id\").reset_index(drop=True)\n\nby_supplier = (\n    inspection.groupby(\"supplier\")\n    .agg(\n        inspected=(\"part_id\", \"count\"),\n        pass_rate=(\"passed\", \"mean\"),\n    )\n    .reset_index()\n)\n\nfailed.to_csv(\"outputs/failed_parts.csv\", index=False)\n\nprint(by_supplier)\nprint(f\"超差零件：{len(failed)} 件\")\n",
+  "checks": [
+    {
+      "id": "l4-read",
+      "label": "inspection 读取了 18 行，且含 deviation_mm 与 passed 列",
+      "type": "expr",
+      "expr": "(len(inspection) == 18) and (\"deviation_mm\" in inspection.columns) and (\"passed\" in inspection.columns)",
+      "op": "truthy",
+      "targets": ["inspection", "read_excel"],
+      "hint": "用 pd.read_excel(\"data/incoming_inspection.xlsx\", sheet_name=\"inspection\") 读取；再新增 deviation_mm = measured_mm - nominal_mm，passed = deviation_mm.abs() <= 0.05。"
+    },
+    {
+      "id": "l4-passed",
+      "label": "合格标记正确：通过 12 件",
+      "type": "expr",
+      "expr": "int(inspection[\"passed\"].sum())",
+      "op": "equal",
+      "expected": 12,
+      "targets": ["inspection", "passed"],
+      "hint": "偏差绝对值不超过 0.05 才算通过。先检查 passed 列是否用 abs() 覆盖了负偏差，再检查是否用了 <= 而不是 <。"
+    },
+    {
+      "id": "l4-failed-ids",
+      "label": "超差零件清单正确",
+      "type": "expr",
+      "expr": "sorted(failed[\"part_id\"].tolist())",
+      "op": "equal",
+      "expected": ["DY-003", "HX-101", "HX-102", "HX-105", "QH-201", "QH-205"],
+      "targets": ["failed"],
+      "hint": "用 ~inspection[\"passed\"] 筛选不合格行。检查 30.048 和 30.041 这类在限内的值是否被误筛掉。"
+    },
+    {
+      "id": "l4-failed-columns",
+      "label": "failed 的列名与顺序正确",
+      "type": "expr",
+      "expr": "list(failed.columns)",
+      "op": "equal",
+      "expected": ["part_id", "supplier", "measured_mm", "deviation_mm"],
+      "targets": ["failed"],
+      "hint": "用 .loc[~inspection[\"passed\"], [\"part_id\", \"supplier\", \"measured_mm\", \"deviation_mm\"]] 一次选出四列。"
+    },
+    {
+      "id": "l4-failed-deviation",
+      "label": "超差件的偏差数值正确",
+      "type": "expr",
+      "expr": "failed.sort_values(\"part_id\")[\"deviation_mm\"].tolist()",
+      "op": "close",
+      "expected": [-0.053, -0.056, 0.061, -0.062, 0.053, 0.064],
+      "tol": 1e-8,
+      "targets": ["failed", "deviation_mm"],
+      "hint": "偏差 = measured_mm - nominal_mm。检查是否把顺序写反了（名义 - 实测 会得到相反符号）。"
+    },
+    {
+      "id": "l4-group-columns",
+      "label": "by_supplier 的列名与顺序正确",
+      "type": "expr",
+      "expr": "list(by_supplier.columns)",
+      "op": "equal",
+      "expected": ["supplier", "inspected", "pass_rate"],
+      "targets": ["by_supplier"],
+      "hint": "groupby(\"supplier\").agg(inspected=(\"part_id\", \"count\"), pass_rate=(\"passed\", \"mean\")).reset_index()。"
+    },
+    {
+      "id": "l4-group-suppliers",
+      "label": "按供应商分组，共 3 家",
+      "type": "expr",
+      "expr": "sorted(by_supplier[\"supplier\"].tolist())",
+      "op": "equal",
+      "expected": ["东岳精密", "启航精工", "恒信机加"],
+      "targets": ["by_supplier"],
+      "hint": "检查 groupby 的列和 reset_index() 是否写对；如果 supplier 变成了索引，by_supplier[\"supplier\"] 会报 KeyError。"
+    },
+    {
+      "id": "l4-group-counts",
+      "label": "每家供应商检验数量都是 6 件",
+      "type": "expr",
+      "expr": "by_supplier.sort_values(\"supplier\")[\"inspected\"].tolist()",
+      "op": "equal",
+      "expected": [6, 6, 6],
+      "targets": ["by_supplier", "inspected"],
+      "hint": "在 agg 中写 inspected=(\"part_id\", \"count\")。检查是否错用了 sum 或 mean。"
+    },
+    {
+      "id": "l4-group-rate",
+      "label": "各供应商合格率正确",
+      "type": "expr",
+      "expr": "by_supplier.sort_values(\"supplier\")[\"pass_rate\"].tolist()",
+      "op": "close",
+      "expected": [0.8333333333333334, 0.6666666666666666, 0.5],
+      "tol": 1e-8,
+      "targets": ["by_supplier", "pass_rate"],
+      "hint": "pass_rate 用 0~1 的比例：5/6、4/6、3/6，分别对应东岳精密、启航精工、恒信机加。检查是否把布尔列 passed 的 mean 用对了。"
+    },
+    {
+      "id": "l4-file",
+      "label": "已生成 outputs/failed_parts.csv",
+      "type": "file",
+      "path": "outputs/failed_parts.csv",
+      "min_bytes": 80,
+      "targets": ["failed.to_csv", "failed"],
+      "hint": "用 failed.to_csv(\"outputs/failed_parts.csv\", index=False)。路径、文件名和大小写都要一致。"
+    },
+    {
+      "id": "l4-file-roundtrip",
+      "label": "CSV 读回后仍包含 6 条正确的超差记录",
+      "type": "expr",
+      "expr": "sorted(pd.read_csv(\"outputs/failed_parts.csv\")[\"part_id\"].tolist())",
+      "op": "equal",
+      "expected": ["DY-003", "HX-101", "HX-102", "HX-105", "QH-201", "QH-205"],
+      "targets": ["failed.to_csv", "failed"],
+      "hint": "确认导出的路径和 failed 的内容。如果导出的文件不存在，先在代码里执行 failed.to_csv(\"outputs/failed_parts.csv\", index=False)。"
+    },
+    {
+      "id": "l4-stdout-count",
+      "label": "输出包含超差件数",
+      "type": "stdout",
+      "op": "contains",
+      "expected": "超差零件：6 件",
+      "hint": "保留 starter 里的最后一行 print(f\"超差零件：{len(failed)} 件\")，先确保 failed 正确。"
+    },
+    {
+      "id": "l4-stdout-group",
+      "label": "输出打印了按供应商汇总的 by_supplier",
+      "type": "stdout",
+      "op": "contains",
+      "expected": "pass_rate",
+      "hint": "在代码里 print(by_supplier)，这样报告里能看到每家供应商的数量和合格率。"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "id": "ex-02-lists-functions",
+  "title": "随堂任务：8 个孔径的合格率",
+  "summary": "写一个 is_ok(value) 函数，用循环统计合格数量、合格率和超差清单。",
+  "packages": [],
+  "starterCode": "measurements = [\n    40.012, 39.998, 40.031, 40.004,\n    39.989, 40.018, 40.026, 40.009,\n]\nlower = 40.000\nupper = 40.025\n\n# TODO 1：补全 is_ok(value)，上下限都包含，用 return 返回布尔值\ndef is_ok(value):\n    return False\n\n# TODO 2：统计合格数量，并算出百分数形式的合格率\nok_count = 0\nfor value in measurements:\n    pass  # 把 pass 换成你的判断和计数\n\nok_rate = 0.0  # 百分数，例如 50.0\n\n# TODO 3：收集不合格的测量值，保持原顺序\nout_of_spec = []\n\n# TODO 4：按下面的格式打印汇总\n# 合格 4 个，合格率 50.0%，超差 4 个\nprint(f\"合格 {ok_count} 个，合格率 {ok_rate:.1f}%，超差 {len(out_of_spec)} 个\")\n",
+  "solution": "measurements = [\n    40.012, 39.998, 40.031, 40.004,\n    39.989, 40.018, 40.026, 40.009,\n]\nlower = 40.000\nupper = 40.025\n\n\ndef is_ok(value):\n    return lower <= value <= upper\n\n\nok_count = 0\nout_of_spec = []\n\nfor value in measurements:\n    if is_ok(value):\n        ok_count += 1\n    else:\n        out_of_spec.append(value)\n\nok_rate = ok_count / len(measurements) * 100\n\nprint(f\"合格 {ok_count} 个，合格率 {ok_rate:.1f}%，超差 {len(out_of_spec)} 个\")\n",
+  "checks": [
+    {
+      "id": "l2-is-ok-good",
+      "label": "is_ok(40.012) 返回 True",
+      "type": "expr",
+      "expr": "is_ok(40.012)",
+      "op": "equal",
+      "expected": true,
+      "targets": ["is_ok"],
+      "hint": "函数需要 return，不能只 print；40.012 在 40.000 到 40.025 之间。"
+    },
+    {
+      "id": "l2-is-ok-upper",
+      "label": "is_ok(40.025) 返回 True（上限包含）",
+      "type": "expr",
+      "expr": "is_ok(40.025)",
+      "op": "equal",
+      "expected": true,
+      "targets": ["is_ok"],
+      "hint": "题目规定上限也合格，用 value <= upper，不要写成 value < upper。"
+    },
+    {
+      "id": "l2-is-ok-over",
+      "label": "is_ok(40.026) 返回 False（超过上限）",
+      "type": "expr",
+      "expr": "is_ok(40.026)",
+      "op": "equal",
+      "expected": false,
+      "targets": ["is_ok"],
+      "hint": "40.026 比上限 40.025 大 0.001，应判为超差。检查函数里是否真的比较了上下限。"
+    },
+    {
+      "id": "l2-is-ok-under",
+      "label": "is_ok(39.999) 返回 False（低于下限）",
+      "type": "expr",
+      "expr": "is_ok(39.999)",
+      "op": "equal",
+      "expected": false,
+      "targets": ["is_ok"],
+      "hint": "39.999 小于下限 40.000。检查链式比较的方向和 lower / upper 的位置。"
+    },
+    {
+      "id": "l2-count",
+      "label": "合格数量 ok_count = 4",
+      "type": "var",
+      "name": "ok_count",
+      "op": "equal",
+      "expected": 4,
+      "targets": ["ok_count"],
+      "hint": "合格的是 40.012、40.004、40.018、40.009。检查循环里有没有在合格时让 ok_count 加 1。"
+    },
+    {
+      "id": "l2-rate",
+      "label": "合格率 ok_rate = 50.0（百分数）",
+      "type": "var",
+      "name": "ok_rate",
+      "op": "close",
+      "expected": 50.0,
+      "tol": 0.01,
+      "targets": ["ok_rate"],
+      "hint": "百分数形式的合格率 = ok_count / len(measurements) * 100。如果得到 0.5，需要乘 100。"
+    },
+    {
+      "id": "l2-out",
+      "label": "超差清单 out_of_spec 正确",
+      "type": "var",
+      "name": "out_of_spec",
+      "op": "close",
+      "expected": [39.998, 40.031, 39.989, 40.026],
+      "tol": 1e-9,
+      "targets": ["out_of_spec"],
+      "hint": "超差的是 39.998、40.031、39.989、40.026。用 not is_ok(value) 判断，再用 append 按原顺序加入列表。"
+    },
+    {
+      "id": "l2-output",
+      "label": "输出包含汇总句子",
+      "type": "stdout",
+      "op": "contains",
+      "expected": "合格 4 个，合格率 50.0%，超差 4 个",
+      "hint": "按 starter 里的那一行 f-string 打印，注意百分号是中文标点“，”，合格率保留 1 位小数。"
+    }
+  ]
+}
