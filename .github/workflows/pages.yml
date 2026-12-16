@@ -32,6 +32,9 @@ jobs:
         with:
           path: "."
 
+      - name: Wait for Pages artifact metadata
+        run: sleep 20
+
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
