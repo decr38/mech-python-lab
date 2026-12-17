@@ -19,7 +19,18 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
 const state = new LearningState();
-const courseState = { title: "机械生 Python 实验室", tagline: "", modules: [], byId: new Map(), dataFiles: [] };
+const courseState = {
+  title: "机械生 Python 实验室",
+  tagline: "",
+  modules: [],
+  byId: new Map(),
+  dataFiles: [],
+  outlinePath: "outline/outline.md",
+  practiceMeta: null,
+  practice: [],
+  practiceRules: "",
+  practiceError: null,
+};
 const contentCache = new Map();
 let runner = null;
 let runnerStatus = "loading";
@@ -30,6 +41,7 @@ let justResumed = false;
 const ui = {
   renderToken: 0,
   currentModuleId: null,
+  currentPage: "home",
   module: null,
   exercise: null,
   editor: null,
@@ -65,6 +77,10 @@ async function bootstrap() {
   } catch (error) {
     renderFatal(`课程目录加载失败：${error.message}`);
     return;
+  }
+  await loadPractice();
+  if (courseState.practiceError) {
+    showToast(`练习题库加载失败：${courseState.practiceError}`, { tone: "warn", duration: 5200 });
   }
 
   runner = new PythonRunner({
@@ -106,8 +122,57 @@ async function loadCourse() {
   courseState.title = data.title || courseState.title;
   courseState.tagline = data.tagline || "";
   courseState.modules = data.modules;
-  courseState.byId = new Map(data.modules.map((module) => [module.id, module]));
   courseState.dataFiles = Array.isArray(data.dataFiles) ? data.dataFiles : [];
+  courseState.outlinePath = data.outline || "outline/outline.md";
+  courseState.practiceMeta = data.practice || null;
+  courseState.byId = new Map(data.modules.map((module) => [module.id, module]));
+}
+
+async function loadPractice() {
+  courseState.practice = [];
+  courseState.practiceRules = "";
+  courseState.practiceError = null;
+  const meta = courseState.practiceMeta;
+  if (meta) {
+    try {
+      const [bank, grading, rules] = await Promise.all([
+        fetchJson(`content/${meta.bank}`),
+        fetchJson(`content/${meta.grading}`),
+        fetchText(`content/${meta.rules}`),
+      ]);
+      if (!Array.isArray(bank) || !grading || typeof grading !== "object") {
+        throw new Error("题库或判分配置格式不正确");
+      }
+      const items = bank.map((question, index) => {
+        const config = grading[question.id];
+        if (!config || !Array.isArray(config.checks)) {
+          throw new Error(`题目 ${question.id} 缺少判分配置`);
+        }
+        return {
+          id: question.id,
+          kind: "practice",
+          label: `${question.difficulty}练习`,
+          title: question.title,
+          shortTitle: question.title,
+          difficulty: question.difficulty,
+          summary: question.scene,
+          duration: config.minutes || "约 15 分钟",
+          topics: [question.difficulty],
+          order: index + 1,
+          question,
+          grading: config,
+        };
+      });
+      courseState.practice = items;
+      courseState.practiceRules = rules;
+    } catch (error) {
+      courseState.practiceError = error.message || "题库加载失败";
+      courseState.practice = [];
+    }
+  }
+  courseState.byId = new Map(
+    [...courseState.modules, ...courseState.practice].map((item) => [item.id, item]),
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -211,7 +276,25 @@ function modules() {
   return courseState.modules;
 }
 
+function practiceItems() {
+  return courseState.practice;
+}
+
+function isPracticeModule(module) {
+  return module?.kind === "practice";
+}
+
+function isItemDone(module) {
+  if (!module) return false;
+  return isPracticeModule(module)
+    ? state.isPracticeComplete(module.id)
+    : state.isComplete(module.id);
+}
+
 function moduleHref(module) {
+  if (isPracticeModule(module)) {
+    return `#/practice/${encodeURIComponent(module.id)}`;
+  }
   return `#/module/${encodeURIComponent(module.id)}`;
 }
 
@@ -219,8 +302,12 @@ function parseRoute() {
   const raw = window.location.hash.replace(/^#/, "");
   if (!raw || raw === "/") return { type: "auto" };
   if (raw === "/home") return { type: "home" };
-  const match = raw.match(/^\/module\/([^/?#]+)$/);
+  if (raw === "/outline") return { type: "outline" };
+  if (raw === "/practice") return { type: "practice" };
+  let match = raw.match(/^\/module\/([^/?#]+)$/);
   if (match) return { type: "module", id: decodeURIComponent(match[1]) };
+  match = raw.match(/^\/practice\/([^/?#]+)$/);
+  if (match) return { type: "practice-item", id: decodeURIComponent(match[1]) };
   return { type: "unknown" };
 }
 
@@ -237,11 +324,19 @@ async function initialRoute() {
     }
     return;
   }
-  if (route.type === "module") {
+  if (route.type === "module" || route.type === "practice-item") {
     const module = courseState.byId.get(route.id);
-    if (!module) {
-      history.replaceState(null, "", "#/home");
-      await showHome();
+    const validKind = route.type === "practice-item"
+      ? isPracticeModule(module)
+      : module && !isPracticeModule(module);
+    if (!validKind) {
+      if (route.type === "practice-item") {
+        history.replaceState(null, "", "#/practice");
+        await showPracticeBank();
+      } else {
+        history.replaceState(null, "", "#/home");
+        await showHome();
+      }
       return;
     }
     const last = state.data.lastLocation;
@@ -252,20 +347,44 @@ async function initialRoute() {
     await showHome();
     return;
   }
+  if (route.type === "outline") {
+    await showOutline();
+    return;
+  }
+  if (route.type === "practice") {
+    await showPracticeBank();
+    return;
+  }
   history.replaceState(null, "", "#/home");
   await showHome();
 }
 
 async function handleHashChange() {
   const route = parseRoute();
-  if (route.type === "module") {
+  if (route.type === "module" || route.type === "practice-item") {
     const module = courseState.byId.get(route.id);
-    if (!module) {
-      history.replaceState(null, "", "#/home");
-      await showHome();
+    const validKind = route.type === "practice-item"
+      ? isPracticeModule(module)
+      : module && !isPracticeModule(module);
+    if (!validKind) {
+      if (route.type === "practice-item") {
+        history.replaceState(null, "", "#/practice");
+        await showPracticeBank();
+      } else {
+        history.replaceState(null, "", "#/home");
+        await showHome();
+      }
       return;
     }
     await showModule(module.id, { scrollY: 0 });
+    return;
+  }
+  if (route.type === "outline") {
+    await showOutline();
+    return;
+  }
+  if (route.type === "practice") {
+    await showPracticeBank();
     return;
   }
   if (route.type === "home" || route.type === "unknown" || route.type === "auto") {
@@ -303,6 +422,7 @@ async function showHome() {
   await prepareForNavigation();
   closeSidebar();
   ui.currentModuleId = null;
+  ui.currentPage = "home";
   ui.module = null;
   ui.exercise = null;
   ui.editor = null;
@@ -317,6 +437,150 @@ async function showHome() {
   if (token !== ui.renderToken) return;
 }
 
+async function showOutline() {
+  const token = ++ui.renderToken;
+  await prepareForNavigation();
+  closeSidebar();
+  ui.currentPage = "outline";
+  ui.currentModuleId = null;
+  ui.module = null;
+  ui.exercise = null;
+  ui.editor = null;
+  ui.currentResult = null;
+  ui.currentFigures = [];
+  ui.rendering = false;
+  updateTopbarContext("课程大纲");
+  updateDocumentTitle("课程大纲");
+  renderSidebar();
+  $("#view").innerHTML = `
+    <div class="outline-view">
+      <div class="module-topline">
+        <nav class="breadcrumb" aria-label="面包屑">
+          <a href="#/home">学习路径</a>
+          <span aria-hidden="true">/</span>
+          <span>课程大纲</span>
+        </nav>
+        <a class="jump-lab" href="#/practice">${icon("terminal")} 去做练习题</a>
+      </div>
+      <article class="outline-article markdown-body" id="outline-article">
+        <div class="route-loading" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <div><strong>正在打开课程大纲…</strong><p>11 节课程规划与当前上线模块</p></div>
+        </div>
+      </article>
+    </div>`;
+  window.scrollTo(0, 0);
+  try {
+    const markdown = await fetchText(`content/${courseState.outlinePath}`);
+    if (token !== ui.renderToken) return;
+    renderMarkdown($("#outline-article"), markdown);
+  } catch (error) {
+    if (token !== ui.renderToken) return;
+    $("#outline-article").innerHTML = `
+      <div class="route-error">
+        <div class="route-error-mark">${icon("alert")}</div>
+        <h1>课程大纲暂时打不开</h1>
+        <p>${escapeHtml(error.message || "未知错误")}</p>
+      </div>`;
+  }
+}
+
+async function showPracticeBank() {
+  const token = ++ui.renderToken;
+  await prepareForNavigation();
+  closeSidebar();
+  ui.currentPage = "practice";
+  ui.currentModuleId = null;
+  ui.module = null;
+  ui.exercise = null;
+  ui.editor = null;
+  ui.currentResult = null;
+  ui.currentFigures = [];
+  ui.rendering = false;
+  updateTopbarContext("练习题库");
+  updateDocumentTitle("练习题库");
+  renderSidebar();
+  window.scrollTo(0, 0);
+
+  if (courseState.practiceError) {
+    $("#view").innerHTML = `
+      <div class="route-error">
+        <div class="route-error-mark">${icon("alert")}</div>
+        <h1>练习题库暂时打不开</h1>
+        <p>${escapeHtml(courseState.practiceError)}</p>
+        <div class="route-error-actions">
+          <button class="btn btn-primary" type="button" data-action="retry-practice">重新加载</button>
+          <a class="btn btn-quiet" href="#/home">回到学习路径</a>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const questions = practiceItems();
+  const completed = questions.filter((item) => state.isPracticeComplete(item.id)).length;
+  const counts = { 入门: 0, 基础: 0, 进阶: 0 };
+  for (const item of questions) counts[item.difficulty] = (counts[item.difficulty] || 0) + 1;
+  const cards = questions
+    .map((item) => {
+      const done = state.isPracticeComplete(item.id);
+      return `
+        <a class="module-card practice-card ${done ? "is-done" : ""}" href="${moduleHref(item)}">
+          <div class="card-top">
+            <span class="card-number">${String(item.order).padStart(2, "0")}</span>
+            <span class="card-kind">${escapeHtml(item.difficulty)}</span>
+            <span class="card-status ${done ? "is-done" : ""}">${
+              done ? `${icon("check")} 已通过` : "未开始"
+            }</span>
+          </div>
+          <h3>${escapeHtml(item.title)}</h3>
+          <p class="card-summary">${escapeHtml(truncate(item.question.scene, 105))}</p>
+          <div class="card-topics">
+            <span class="topic-chip">${item.grading.checks.length} 项验收</span>
+            <span class="topic-chip">${escapeHtml(item.difficulty)}</span>
+          </div>
+          <div class="card-foot">
+            <span class="card-duration">${icon("clock")} ${escapeHtml(item.duration)}</span>
+            <span class="card-go">开始练习 ${icon("arrow-right")}</span>
+          </div>
+        </a>`;
+    })
+    .join("");
+
+  $("#view").innerHTML = `
+    <div class="practice-bank">
+      <section class="bank-hero" aria-labelledby="bank-title">
+        <div class="bank-copy">
+          <p class="hero-kicker"><span></span> PRACTICE BANK · 机械 Python 练习题库</p>
+          <h1 id="bank-title">练习题库</h1>
+          <p class="bank-lede">
+            6 道来自尺寸检验、振动和拉伸试验的机械代码题。先读场景，再在右侧写代码；
+            每题都有逐项判题、定位到行的报错反馈和折叠参考解。
+          </p>
+          <div class="bank-meta">
+            <span>${icon("terminal")} 全部为代码题</span>
+            <span>${icon("check")} 已通过 ${completed} / ${questions.length}</span>
+            <a href="#/outline">按 11 节大纲查看学习路线 ${icon("arrow-right")}</a>
+          </div>
+        </div>
+        <div class="bank-badges" aria-label="难度分布">
+          <span><strong>${counts["入门"] || 0}</strong>入门</span>
+          <span><strong>${counts["基础"] || 0}</strong>基础</span>
+          <span><strong>${counts["进阶"] || 0}</strong>进阶</span>
+        </div>
+      </section>
+      ${
+        questions.length
+          ? `<div class="module-grid practice-grid" id="practice-grid">${cards}</div>`
+          : `<div class="route-error"><h1>题库暂时为空</h1><p>课程清单里还没有练习数据。</p></div>`
+      }
+      <section class="bank-rules markdown-body" id="bank-rules" aria-label="判题规则"></section>
+    </div>`;
+  if (token !== ui.renderToken) return;
+  if (courseState.practiceRules) {
+    renderMarkdown($("#bank-rules"), courseState.practiceRules);
+  }
+}
+
 async function showModule(moduleId, { scrollY = 0, resume = false } = {}) {
   const token = ++ui.renderToken;
   const module = courseState.byId.get(moduleId);
@@ -329,6 +593,7 @@ async function showModule(moduleId, { scrollY = 0, resume = false } = {}) {
   await prepareForNavigation();
   closeSidebar();
   ui.currentModuleId = module.id;
+  ui.currentPage = null;
   ui.module = module;
   ui.exercise = null;
   ui.editor = null;
@@ -337,8 +602,9 @@ async function showModule(moduleId, { scrollY = 0, resume = false } = {}) {
   ui.rendering = true;
   justResumed = Boolean(resume);
   window.scrollTo(0, 0);
-  updateTopbarContext(`${module.label} · ${module.shortTitle}`);
-  updateDocumentTitle(`${module.label} · ${module.shortTitle}`);
+  const practice = isPracticeModule(module);
+  updateTopbarContext(practice ? `练习题库 · ${module.difficulty}` : `${module.label} · ${module.shortTitle}`);
+  updateDocumentTitle(practice ? `练习 · ${module.title}` : `${module.label} · ${module.shortTitle}`);
   renderSidebar();
   renderModuleLoading(module);
 
@@ -373,8 +639,80 @@ async function showModule(moduleId, { scrollY = 0, resume = false } = {}) {
   });
 }
 
+function escapePracticeText(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function buildPracticeMarkdown(module) {
+  const question = module.question;
+  const grading = module.grading;
+  const lines = [
+    `<p class="lesson-meta">练习题库 · ${escapePracticeText(module.difficulty)} · ${escapePracticeText(module.duration)} · 自动判题</p>`,
+    "",
+    `# ${escapePracticeText(question.title)}`,
+    "",
+    "## 机械场景",
+    "",
+    escapePracticeText(question.scene),
+    "",
+    "## 任务",
+    "",
+    escapePracticeText(question.task),
+    "",
+  ];
+  if (grading.note) {
+    lines.push(`> **自动验收要求**：${escapePracticeText(grading.note)}`, "");
+  }
+  lines.push(
+    "## 判题会检查",
+    "",
+    grading.checks.map((check) => `- ${escapePracticeText(check.label)}`).join("\n"),
+    "",
+    "## 提示",
+    "",
+    question.hints.map((hint) => `- ${escapePracticeText(hint)}`).join("\n"),
+    "",
+    "## 常见错误",
+    "",
+    question.common_errors.map((error) => `- ${escapePracticeText(error)}`).join("\n"),
+    "",
+    "> 先自己写并运行一次；右侧实验区底部有折叠的参考解，判题结果会逐项显示。",
+  );
+  return lines.join("\n");
+}
+
+function buildPracticeExercise(module) {
+  const question = module.question;
+  const grading = module.grading;
+  return {
+    title: question.title,
+    summary: grading.summary || "",
+    packages: Array.isArray(grading.packages) ? grading.packages : [],
+    starterCode: grading.starterCode || question.starter_code,
+    solution: grading.solution || question.solution,
+    checks: grading.checks,
+  };
+}
+
 async function loadModuleContent(module) {
   if (contentCache.has(module.id)) return contentCache.get(module.id);
+  if (isPracticeModule(module)) {
+    if (!module.question || !module.grading) {
+      throw new Error("练习题目或判分配置没有加载成功");
+    }
+    const content = {
+      markdown: buildPracticeMarkdown(module),
+      exercise: buildPracticeExercise(module),
+    };
+    if (!Array.isArray(content.exercise.checks)) {
+      throw new Error("练习判分配置格式不正确");
+    }
+    contentCache.set(module.id, content);
+    return content;
+  }
   const [markdown, exercise] = await Promise.all([
     fetchText(`content/${module.file}`),
     fetchJson(`content/${module.exercise}`),
@@ -489,16 +827,38 @@ function renderSidebar() {
     })
     .join("");
 
+  const homeActive = ui.currentPage === "home";
+  const outlineActive = ui.currentPage === "outline";
+  const currentItem = ui.currentModuleId ? courseState.byId.get(ui.currentModuleId) : null;
+  const bankActive = ui.currentPage === "practice" || isPracticeModule(currentItem);
+
   nav.innerHTML = `
-    <a class="nav-home ${ui.currentModuleId ? "" : "is-current"}" href="#/home" ${
-      ui.currentModuleId ? "" : 'aria-current="page"'
+    <a class="nav-home ${homeActive ? "is-current" : ""}" href="#/home" ${
+      homeActive ? 'aria-current="page"' : ""
     }>
       <span class="nav-home-icon">${icon("book")}</span>
       <span>学习总览</span>
       <span class="nav-marker" aria-hidden="true">${icon("chevron-right")}</span>
     </a>
     <p class="nav-kicker">学习路径</p>
-    <ol class="nav-list">${items}</ol>`;
+    <ol class="nav-list">${items}</ol>
+    <div class="sidebar-utility">
+      <p class="nav-kicker">拓展</p>
+      <a class="nav-utility ${outlineActive ? "is-current" : ""}" href="#/outline" ${
+        outlineActive ? 'aria-current="page"' : ""
+      }>
+        <span class="nav-utility-icon">${icon("book")}</span>
+        <span>课程大纲</span>
+        <span class="nav-marker" aria-hidden="true">${icon("chevron-right")}</span>
+      </a>
+      <a class="nav-utility ${bankActive ? "is-current" : ""}" href="#/practice" ${
+        bankActive ? 'aria-current="page"' : ""
+      }>
+        <span class="nav-utility-icon">${icon("terminal")}</span>
+        <span>练习题库</span>
+        <span class="utility-meta">${practiceItems().length} 题</span>
+      </a>
+    </div>`;
 }
 
 function openSidebar() {
@@ -542,7 +902,7 @@ function renderHome() {
   const lastModule = state.data.lastLocation ? courseState.byId.get(state.data.lastLocation.moduleId) : null;
   const showResumeLink =
     lastModule &&
-    !state.isComplete(lastModule.id) &&
+    !isItemDone(lastModule) &&
     (!primaryTarget || lastModule.id !== primaryTarget.id);
 
   const cards = all
@@ -604,6 +964,10 @@ function renderHome() {
                   )} · ${escapeHtml(lastModule.shortTitle)}</a>`
                 : `<span class="hero-meta-note">${icon("terminal")} 在浏览器里运行，代码不会被上传</span>`
             }
+          </div>
+          <div class="hero-quicklinks">
+            <a href="#/outline">${icon("book")} 11 节课程大纲</a>
+            <a href="#/practice">${icon("terminal")} ${practiceItems().length} 道自动判题练习</a>
           </div>
           <div class="hero-progress">
             <div class="hero-progress-head">
@@ -747,27 +1111,38 @@ function renderHome() {
 function mountModuleView(module, markdown, exercise) {
   const prev = previousModule(module.id);
   const next = nextModule(module.id);
+  const practice = isPracticeModule(module);
+  const rootHref = practice ? "#/practice" : "#/home";
+  const rootLabel = practice ? "练习题库" : "学习路径";
+  const taskLabel = practice ? "练习判题" : "随堂任务";
+  const jumpLabel = practice ? "跳到作答区" : "跳到随堂任务";
+  const notesLabel = practice ? "本题笔记" : "本课笔记";
+  const prevKicker = practice ? "上一题" : "上一站";
+  const nextKicker = practice ? "下一题" : "下一站";
+  const endHref = practice ? "#/practice" : "#/home";
+  const endKicker = practice ? "全部练习" : "全部模块";
+  const endLabel = practice ? "回到练习题库" : "回到学习路径";
   const view = $("#view");
   view.innerHTML = `
-    <div class="module-view" data-module-id="${escapeHtml(module.id)}">
+    <div class="module-view ${practice ? "practice-view" : ""}" data-module-id="${escapeHtml(module.id)}">
       <div class="module-topline">
         <nav class="breadcrumb" aria-label="面包屑">
-          <a href="#/home">学习路径</a>
+          <a href="${rootHref}">${rootLabel}</a>
           <span aria-hidden="true">/</span>
-          <span>${escapeHtml(module.label)}</span>
+          <span>${escapeHtml(practice ? module.difficulty : module.label)}</span>
         </nav>
         <button class="jump-lab" type="button" data-action="scroll-to-lab">
-          ${icon("terminal")} 跳到随堂任务
+          ${icon("terminal")} ${jumpLabel}
         </button>
       </div>
 
       <div class="lesson-layout">
-        <article class="lesson-article markdown-body" id="lesson-article"></article>
+        <article class="lesson-article markdown-body ${practice ? "practice-article" : ""}" id="lesson-article"></article>
 
         <section class="lab-card" id="lab" aria-labelledby="lab-title">
           <header class="lab-header">
             <div>
-              <p class="eyebrow">${icon("terminal")} 随堂任务</p>
+              <p class="eyebrow">${icon("terminal")} ${taskLabel}</p>
               <h2 id="lab-title">${escapeHtml(exercise.title || "动手任务")}</h2>
             </div>
             <span class="lab-count">${exercise.checks.length} 项验收</span>
@@ -799,7 +1174,7 @@ function mountModuleView(module, markdown, exercise) {
                 输出与批改
               </button>
               <button class="lab-tab" id="tab-notes" type="button" role="tab" aria-selected="false" aria-controls="notes-panel" data-action="switch-tab" data-tab="notes">
-                本课笔记 <span class="tab-dot" id="note-indicator" hidden></span>
+                ${notesLabel} <span class="tab-dot" id="note-indicator" hidden></span>
               </button>
               <span class="tab-meta">${exercise.checks.length} 项验收</span>
             </div>
@@ -811,7 +1186,7 @@ function mountModuleView(module, markdown, exercise) {
             <div class="lab-panel" id="result-panel" role="tabpanel" aria-labelledby="tab-result"></div>
 
             <div class="lab-panel" id="notes-panel" role="tabpanel" aria-labelledby="tab-notes" hidden>
-              <label class="sr-only" for="notes-input">本课笔记</label>
+              <label class="sr-only" for="notes-input">${notesLabel}</label>
               <textarea class="notes-input" id="notes-input" placeholder="记下你的理解、踩过的坑、下次想试的改法……"></textarea>
               <div class="notes-foot">
                 <span id="notes-save-status">自动保存到当前浏览器</span>
@@ -836,20 +1211,20 @@ function mountModuleView(module, markdown, exercise) {
         </section>
       </div>
 
-      <nav class="module-pager" aria-label="课程翻页">
+      <nav class="module-pager" aria-label="${practice ? "练习翻页" : "课程翻页"}">
         ${
           prev
-            ? `<a class="pager-link pager-prev" href="${moduleHref(prev)}"><span>上一站</span><strong>${icon(
+            ? `<a class="pager-link pager-prev" href="${moduleHref(prev)}"><span>${prevKicker}</span><strong>${icon(
                 "arrow-right",
-              )} ${escapeHtml(prev.label)} · ${escapeHtml(prev.shortTitle)}</strong></a>`
+              )} ${escapeHtml(practice ? prev.shortTitle : `${prev.label} · ${prev.shortTitle}`)}</strong></a>`
             : `<span></span>`
         }
         ${
           next
-            ? `<a class="pager-link pager-next" href="${moduleHref(next)}"><span>下一站</span><strong>${escapeHtml(
-                next.label,
-              )} · ${escapeHtml(next.shortTitle)} ${icon("arrow-right")}</strong></a>`
-            : `<a class="pager-link pager-next" href="#/home"><span>全部模块</span><strong>回到学习路径 ${icon(
+            ? `<a class="pager-link pager-next" href="${moduleHref(next)}"><span>${nextKicker}</span><strong>${escapeHtml(
+                practice ? next.shortTitle : `${next.label} · ${next.shortTitle}`,
+              )} ${icon("arrow-right")}</strong></a>`
+            : `<a class="pager-link pager-next" href="${endHref}"><span>${endKicker}</span><strong>${endLabel} ${icon(
                 "arrow-right",
               )}</strong></a>`
         }
@@ -902,13 +1277,17 @@ function mountModuleView(module, markdown, exercise) {
 }
 
 function previousModule(id) {
-  const index = modules().findIndex((module) => module.id === id);
-  return index > 0 ? modules()[index - 1] : null;
+  const module = courseState.byId.get(id);
+  const list = isPracticeModule(module) ? practiceItems() : modules();
+  const index = list.findIndex((item) => item.id === id);
+  return index > 0 ? list[index - 1] : null;
 }
 
 function nextModule(id) {
-  const index = modules().findIndex((module) => module.id === id);
-  return index >= 0 && index < modules().length - 1 ? modules()[index + 1] : null;
+  const module = courseState.byId.get(id);
+  const list = isPracticeModule(module) ? practiceItems() : modules();
+  const index = list.findIndex((item) => item.id === id);
+  return index >= 0 && index < list.length - 1 ? list[index + 1] : null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1025,6 +1404,8 @@ async function runCurrent() {
   }
 
   const moduleId = ui.currentModuleId;
+  const activeModule = ui.module;
+  const practice = isPracticeModule(activeModule);
   const code = ui.editor.getValue();
   const exercise = ui.exercise;
   const checks = exercise.checks || [];
@@ -1064,7 +1445,9 @@ async function runCurrent() {
     );
     let newlyCompleted = false;
     if (normalized.status === "success" && normalized.all_passed) {
-      newlyCompleted = state.markComplete(moduleId);
+      newlyCompleted = practice
+        ? state.markPracticeComplete(moduleId)
+        : state.markComplete(moduleId);
     }
     if (!state.persist()) reportStorageFailure();
     renderResult(normalized);
@@ -1073,7 +1456,9 @@ async function runCurrent() {
     if (newlyCompleted) {
       showToast(
         normalized.all_passed
-          ? `${exercisesLabel(moduleId)}完成，进度已保存。`
+          ? practice
+            ? `练习“${activeModule.title}”通过，练习记录已保存。`
+            : `${exercisesLabel(moduleId)}完成，进度已保存。`
           : `${exercisesLabel(moduleId)}已完成。`,
         { tone: "success" },
       );
@@ -1334,18 +1719,25 @@ function renderChecksBlock(checks, passed, total, result) {
 function renderCompletionCard() {
   const next = nextModule(ui.currentModuleId);
   const project = ui.module?.kind === "project";
+  const practice = isPracticeModule(ui.module);
+  const nextHref = next ? moduleHref(next) : practice ? "#/practice" : "#/home";
+  const nextText = next
+    ? `${practice ? "下一题" : "下一站"}：${escapeHtml(next.shortTitle)} ${icon("arrow-right")}`
+    : `${practice ? "回到练习题库" : "回到学习路径"} ${icon("arrow-right")}`;
   return `
     <div class="completion-card">
       <span class="completion-mark" aria-hidden="true">${icon("check")}</span>
       <div class="completion-copy">
-        <strong>${project ? "综合项目完成！" : "这一课通过了。"}</strong>
-        <p>${project ? "读取 → 计算 → 画图 → 导出，这条流水线已经跑通。" : "进度已保存在当前浏览器，可以随时回来。"}</p>
+        <strong>${practice ? "这道练习通过了。" : project ? "综合项目完成！" : "这一课通过了。"}</strong>
+        <p>${
+          practice
+            ? "判题结果已保存在当前浏览器，可以继续下一题或回到题库。"
+            : project
+              ? "读取 → 计算 → 画图 → 导出，这条流水线已经跑通。"
+              : "进度已保存在当前浏览器，可以随时回来。"
+        }</p>
       </div>
-      ${
-        next
-          ? `<a class="btn btn-dark btn-small" href="${moduleHref(next)}">下一站：${escapeHtml(next.shortTitle)} ${icon("arrow-right")}</a>`
-          : `<a class="btn btn-dark btn-small" href="#/home">回到学习路径 ${icon("arrow-right")}</a>`
-      }
+      <a class="btn btn-dark btn-small" href="${nextHref}">${nextText}</a>
     </div>`;
 }
 
@@ -1516,6 +1908,10 @@ function bindDialogEvents() {
 async function handleAction(trigger, event) {
   const action = trigger.dataset.action;
   switch (action) {
+    case "retry-practice":
+      await loadPractice();
+      await showPracticeBank();
+      break;
     case "run-code":
       await runCurrent();
       break;
@@ -1755,7 +2151,7 @@ function openNotes() {
 function renderNotes() {
   const panel = $("#notes-drawer-panel");
   if (!panel) return;
-  const entries = modules()
+  const entries = [...modules(), ...practiceItems()]
     .map((module) => ({ module, note: state.data.notes[module.id] }))
     .filter(({ note }) => note?.text?.trim());
 
@@ -1776,7 +2172,7 @@ function renderNotes() {
     : `<div class="drawer-empty">
          <div class="drawer-empty-mark" aria-hidden="true">${icon("note")}</div>
          <strong>还没有笔记</strong>
-         <p>打开任意一课，切到实验区的“本课笔记”标签，写下你的理解或踩坑记录。它会自动保存在这里。</p>
+         <p>打开任意一课或一道练习题，切到实验区的笔记标签，写下你的理解或踩坑记录。它会自动保存在这里。</p>
        </div>`;
 
   panel.innerHTML = `
@@ -1793,7 +2189,7 @@ function renderNotes() {
     <div class="drawer-body">
       <div class="drawer-list">${list}</div>
     </div>
-    <div class="drawer-foot">${icon("note")} 笔记在各课的“本课笔记”标签里编辑，改动会自动保存。</div>`;
+    <div class="drawer-foot">${icon("note")} 笔记在各课 / 练习题的笔记标签里编辑，改动会自动保存。</div>`;
 }
 
 /* -------------------------------------------------------------------------- */

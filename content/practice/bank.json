@@ -1,0 +1,196 @@
+[
+  {
+    "id": "ex-csv-basic-stats",
+    "title": "拉伸试验数据读表与基本统计",
+    "difficulty": "入门",
+    "scene": "拉伸试验机导出的 data/tensile_curves.csv 包含 specimen、force_kN、displacement_mm 三列。实验员在深入分析前，需要确认数据规模，并快速了解全部加载点的力水平。",
+    "task": "读取 data/tensile_curves.csv，打印四行：rows=<数据行数>、specimens=<不同试样数>、mean_force_kN=<force_kN 列均值，保留 3 位小数>、max_force_kN=<force_kN 列最大值，保留 3 位小数>。",
+    "starter_code": "import pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\n\n# TODO: 计算并打印 rows、specimens、mean_force_kN、max_force_kN\n# 输出格式：\n# rows=...\n# specimens=...\n# mean_force_kN=...\n# max_force_kN=...\n",
+    "test_cases": [
+      {
+        "input": "读取 data/tensile_curves.csv，运行代码并检查 rows 与 specimens",
+        "expected_output": "rows=328\nspecimens=4",
+        "description": "逐行提取 rows= 和 specimens= 后的整数并与期望比较。若 rows 不是 328，反馈“数据行数应为 328（不含表头），你得到 {actual}”；若 specimens 不是 4，检查是否误用了 curves.shape[1] 或试样编号列名写错。"
+      },
+      {
+        "input": "同一数据，检查均值与最大值的输出",
+        "expected_output": "mean_force_kN=28.158\nmax_force_kN=46.514",
+        "description": "用正则提取两个数值；均值允许绝对误差 ±0.01，最大值允许 ±0.02。若均值超差，反馈“force_kN 列平均值应约为 28.158 kN，你得到 {actual}”；若运行时报 KeyError 或 FileNotFoundError，按 traceback 中最后一个用户代码帧返回“第 N 行：...”并附中文处理建议。"
+      }
+    ],
+    "hints": [
+      "先打印 curves.shape 和 curves.columns，确认行数和列名，尤其是 force_kN 的大小写。",
+      "行数用 len(curves)，不同试样数用 nunique()，平均值和最大值用 mean()、max()。"
+    ],
+    "common_errors": [
+      "把列名 force_kN 写成 force、force_kn，运行时报 KeyError: 'force_kN'。",
+      "把行数写成 curves.shape[1]，得到的是列数 3 而不是数据行数 328。"
+    ],
+    "solution": "import pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\n\nprint(f\"rows={len(curves)}\")\nprint(f\"specimens={curves['specimen'].nunique()}\")\nprint(f\"mean_force_kN={curves['force_kN'].mean():.3f}\")\nprint(f\"max_force_kN={curves['force_kN'].max():.3f}\")\n"
+  },
+  {
+    "id": "ex-filter-incoming",
+    "title": "来料尺寸检验：筛选超差零件",
+    "difficulty": "基础",
+    "scene": "供应商来料检验记录在 data/incoming_inspection.xlsx 的 inspection 工作表里，字段有 part_id、supplier、nominal_mm、measured_mm。名义尺寸为 30.000 mm，验收要求为偏差绝对值不超过 0.05 mm。",
+    "task": "读取 Excel，计算 deviation_mm = measured_mm - nominal_mm 和 passed = abs(deviation_mm) <= 0.05；按 part_id 升序输出超差零件。先打印 failed=<超差数量>，再逐行打印 part_id。",
+    "starter_code": "import pandas as pd\n\ninspection = pd.read_excel(\n    \"data/incoming_inspection.xlsx\",\n    sheet_name=\"inspection\",\n)\n\n# TODO 1: 新增 deviation_mm 和 passed 两列\n# TODO 2: 选出不合格记录，按 part_id 升序\n# TODO 3: 先打印 failed=数量，再逐行打印超差的 part_id\n",
+    "test_cases": [
+      {
+        "input": "data/incoming_inspection.xlsx（sheet=inspection），公差 ±0.05 mm",
+        "expected_output": "failed=6",
+        "description": "读取输出第一行 failed= 后的整数。若不等于 6，反馈“按 ±0.05 mm 判定应有 6 个超差件，你得到 {actual}”；如果结果接近，重点检查是否漏了 abs()（负偏差没有判断）或把 <= 写成了 <。"
+      },
+      {
+        "input": "同一 Excel，检查超差零件编号",
+        "expected_output": "DY-003\nHX-101\nHX-102\nHX-105\nQH-201\nQH-205",
+        "description": "去掉 failed= 那一行后，把剩余非空行与期望编号逐项比较。缺少或多出编号时，列出缺失/多余的 part_id；顺序不对时反馈“请按 part_id 升序输出”。若报 KeyError: 'passed'，定位到访问该列的行并提示先创建 passed 列。"
+      }
+    ],
+    "hints": [
+      "先打印 inspection.shape 和 inspection.columns，确认读的是 inspection 工作表、列名没有空格。",
+      "偏差有正有负，用 .abs() 取绝对值；~inspection['passed'] 表示筛选不合格记录。"
+    ],
+    "common_errors": [
+      "负偏差被漏掉：漏掉 abs() 会把低于下限的零件（例如 29.947）当成合格。",
+      "把合格条件写成 abs(偏差) < 0.05，漏掉边界值；本题是 abs(偏差) <= 0.05。"
+    ],
+    "solution": "import pandas as pd\n\ninspection = pd.read_excel(\n    \"data/incoming_inspection.xlsx\",\n    sheet_name=\"inspection\",\n)\ninspection[\"deviation_mm\"] = inspection[\"measured_mm\"] - inspection[\"nominal_mm\"]\ninspection[\"passed\"] = inspection[\"deviation_mm\"].abs() <= 0.05\n\nfailed = inspection.loc[~inspection[\"passed\"]].sort_values(\"part_id\")\n\nprint(f\"failed={len(failed)}\")\nfor part_id in failed[\"part_id\"]:\n    print(part_id)\n"
+  },
+  {
+    "id": "ex-group-specimen",
+    "title": "按试样分组：记录数、平均力与最大力",
+    "difficulty": "基础",
+    "scene": "一批拉伸试验有 AL1、AL2、S1、S2 四个试样，但力值混在同一张 data/tensile_curves.csv 中。实验员需要按试样分别统计记录数、平均力和最大力。",
+    "task": "读取 data/tensile_curves.csv，按 specimen 分组，输出每个试样一行：specimen rows mean_force_kN max_force_kN。按 specimen 升序，平均值和最大值保留 3 位小数；不输出表头。",
+    "starter_code": "import pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\n\n# TODO: 按 specimen 分组，计算每组的记录数、force_kN 均值和最大值\n# 输出格式（每行）：specimen rows mean_force_kN max_force_kN\n# 不要输出表头\n",
+    "test_cases": [
+      {
+        "input": "读取 data/tensile_curves.csv，检查每个试样的记录数",
+        "expected_output": "AL1=82\nAL2=82\nS1=82\nS2=82",
+        "description": "按第一列 specimen 解析每行，检查第二列 rows。若某组行数不是 82，反馈“{specimen} 组应有 82 条记录，你得到 {actual}”；同时检查试样顺序是否为 AL1、AL2、S1、S2。"
+      },
+      {
+        "input": "同一数据，检查每组的 force_kN 平均值",
+        "expected_output": "AL1≈20.118\nAL2≈20.511\nS1≈35.611\nS2≈36.395",
+        "description": "从输出行解析第三列，允许绝对误差 ±0.02。例如反馈“AL1 组 force_kN 平均值应约为 20.118 kN，你得到 {actual}”；若四个试样均值几乎相同，检查是否算成了整列均值。"
+      },
+      {
+        "input": "同一数据，检查每组的 force_kN 最大值",
+        "expected_output": "AL1≈24.354\nAL2≈24.809\nS1≈45.571\nS2≈46.514",
+        "description": "从输出行解析第四列，允许绝对误差 ±0.02。若数值不符，反馈“{specimen} 组 force_kN 最大值应约为 {expected} kN，你得到 {actual}”；若运行时报 KeyError，检查列名 force_kN 是否拼写正确。"
+      }
+    ],
+    "hints": [
+      "分组用 groupby('specimen')；agg() 可以一次算多个统计量，不必写 for 循环逐组计算。",
+      "size 用于数记录数，mean 和 max 分别求均值和最大值；聚合后再 reset_index() 才能按列名访问 specimen。"
+    ],
+    "common_errors": [
+      "聚合后忘记 reset_index()，specimen 仍在索引里，打印 stats['specimen'] 时出现 KeyError。",
+      "忘记 sort_values('specimen')，输出顺序和验收不一致。"
+    ],
+    "solution": "import pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\n\nstats = (\n    curves.groupby(\"specimen\")\n    .agg(\n        rows=(\"force_kN\", \"size\"),\n        mean_force_kN=(\"force_kN\", \"mean\"),\n        max_force_kN=(\"force_kN\", \"max\"),\n    )\n    .reset_index()\n    .sort_values(\"specimen\")\n)\n\nfor row in stats.itertuples(index=False):\n    print(f\"{row.specimen} {row.rows} {row.mean_force_kN:.3f} {row.max_force_kN:.3f}\")\n"
+  },
+  {
+    "id": "ex-plot-vibration",
+    "title": "轴承座振动：峰值计算与时域图",
+    "difficulty": "基础",
+    "scene": "data/vibration.csv 记录了轴承座 2 秒内的振动加速度，包含 time_s 和 accel_g 两列共 1201 个采样点。需要同时给出峰值统计和一张能交进报告的时域图。",
+    "task": "读取 data/vibration.csv，计算并打印 peak_index、peak_time_s（保留 5 位小数）、peak_accel_g（保留 6 位小数）、rms_accel_g（保留 3 位小数，公式为 sqrt(mean(accel_g**2))）。再用 fig, ax = plt.subplots(figsize=(8, 4)) 绘图：波形 label='Acceleration'，峰值用 ax.scatter(..., label='Peak') 标出；标题 'Bearing Housing Vibration'，x 轴 'Time (s)'，y 轴 'Acceleration (g)'；加网格和图例，保存为 outputs/vibration_exercise.png（dpi=130）。",
+    "starter_code": "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\nvib = pd.read_csv(\"data/vibration.csv\")\ntime_s = vib[\"time_s\"].to_numpy()\naccel_g = vib[\"accel_g\"].to_numpy()\n\n# TODO 1: 用 abs 找峰值索引，计算 peak_time_s、peak_accel_g、rms_accel_g\n# TODO 2: 用 fig, ax 画时域波形，并标出峰值\n# TODO 3: 保存 outputs/vibration_exercise.png，并打印 4 个统计量\n",
+    "test_cases": [
+      {
+        "input": "读取 data/vibration.csv，检查峰值索引、峰值时间和峰值加速度",
+        "expected_output": "peak_index=691\npeak_time_s=1.15167\npeak_accel_g=-2.249917",
+        "description": "检查 peak_index 是否精确等于 691；peak_time_s 允许绝对误差 ±0.001，peak_accel_g 允许 ±0.001。若 peak_index 不同，反馈“峰值索引应为 691，你得到 {actual}；请检查是否用了 np.argmax(accel_g) 而不是 np.argmax(np.abs(accel_g))”。"
+      },
+      {
+        "input": "同一数据，检查 RMS 加速度",
+        "expected_output": "rms_accel_g=0.394",
+        "description": "提取 rms_accel_g 并允许绝对误差 ±0.002。若超差，反馈“RMS 加速度应约为 0.394 g，你得到 {actual}；请先对 accel_g 平方，求平均后再开方”。"
+      },
+      {
+        "input": "保持图对象不关闭，检查 outputs/vibration_exercise.png 和 fig/ax",
+        "expected_output": "文件存在且大于 8 KB；ax.get_title()='Bearing Housing Vibration'；ax.get_xlabel()='Time (s)'；ax.get_ylabel()='Acceleration (g)'；ax.lines 至少有 1 条；ax.collections 至少有 1 个；ax.get_legend() 不为 None",
+        "description": "先检查文件 outputs/vibration_exercise.png 是否存在且大小超过 8 KB，缺失则反馈“没有找到 outputs/vibration_exercise.png，请确认 savefig 路径和文件名”。若 fig/ax 变量仍在作用域，再逐项检查标题、轴标签、曲线、峰值散点和图例；图例缺失时提示给 plot 与 scatter 都设置 label 并调用 ax.legend()。"
+      }
+    ],
+    "hints": [
+      "峰值看的是绝对值最大的点，用 np.argmax(np.abs(accel_g))；如果直接用 np.argmax(accel_g)，会得到最大正峰而不是负向峰值。",
+      "先 fig, ax = plt.subplots(...)，再 ax.plot 和 ax.scatter；保存用 fig.savefig('outputs/vibration_exercise.png', dpi=130)，路径和文件名都要一致。"
+    ],
+    "common_errors": [
+      "用 np.argmax(accel_g) 找峰值，得到的是最大正峰（约 0.705 g），不是绝对值最大的 -2.249917 g。",
+      "忘记保存图片或写错文件名，导致 outputs/vibration_exercise.png 不存在；图中用中文标签时还可能显示成方框。"
+    ],
+    "solution": "import numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\nvib = pd.read_csv(\"data/vibration.csv\")\ntime_s = vib[\"time_s\"].to_numpy()\naccel_g = vib[\"accel_g\"].to_numpy()\n\npeak_index = int(np.argmax(np.abs(accel_g)))\npeak_time_s = float(time_s[peak_index])\npeak_accel_g = float(accel_g[peak_index])\nrms_accel_g = float(np.sqrt(np.mean(accel_g ** 2)))\n\nfig, ax = plt.subplots(figsize=(8, 4))\nax.plot(time_s, accel_g, linewidth=1.2, label=\"Acceleration\")\nax.scatter([peak_time_s], [peak_accel_g], color=\"tab:red\", s=30, label=\"Peak\", zorder=3)\nax.set_title(\"Bearing Housing Vibration\")\nax.set_xlabel(\"Time (s)\")\nax.set_ylabel(\"Acceleration (g)\")\nax.grid(True, alpha=0.3)\nax.legend()\nfig.tight_layout()\nfig.savefig(\"outputs/vibration_exercise.png\", dpi=130)\n\nprint(f\"peak_index={peak_index}\")\nprint(f\"peak_time_s={peak_time_s:.5f}\")\nprint(f\"peak_accel_g={peak_accel_g:.6f}\")\nprint(f\"rms_accel_g={rms_accel_g:.3f}\")\n"
+  },
+  {
+    "id": "ex-merge-tensile-summary",
+    "title": "拉伸试验合并汇总：抗拉强度与断后伸长率",
+    "difficulty": "进阶",
+    "scene": "原始曲线在 data/tensile_curves.csv（specimen、force_kN、displacement_mm），试样尺寸在 data/specimen_meta.xlsx 的 specimens 工作表（specimen、material、diameter_mm、gauge_length_mm）。需要按试样得到抗拉强度 Rm 和断后伸长率 A。",
+    "task": "读取两张表并合并；计算 area_mm2、stress_MPa 和 strain。按 specimen 分组，求每组 stress_MPa 的最大值作为 Rm_MPa，求 strain 最大值乘 100 作为 A_pct。按 specimen 升序打印每行：specimen Rm_MPa A_pct，两个数都保留 2 位小数。",
+    "starter_code": "import numpy as np\nimport pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\nmeta = pd.read_excel(\"data/specimen_meta.xlsx\", sheet_name=\"specimens\")\n\n# TODO 1: 合并曲线与试样信息\n# TODO 2: 计算 area_mm2 = pi * (diameter_mm / 2) ** 2\n# TODO 3: stress_MPa = force_kN * 1000 / area_mm2；strain = displacement_mm / gauge_length_mm\n# TODO 4: 按 specimen 汇总并打印 specimen Rm_MPa A_pct（2 位小数）\n",
+    "test_cases": [
+      {
+        "input": "合并 data/tensile_curves.csv 与 data/specimen_meta.xlsx，检查输出行数与顺序",
+        "expected_output": "4 行，specimen 顺序为 AL1、AL2、S1、S2",
+        "description": "按行解析第一列试样编号。若不是 4 行或顺序不同，反馈“应输出 4 行，顺序为 AL1、AL2、S1、S2，你得到 {actual}”；若运行时报 KeyError，反馈具体缺失的列名并提示检查 merge 和 Excel 读取参数。"
+      },
+      {
+        "input": "同一数据，检查 Rm_MPa 列",
+        "expected_output": "AL1≈310.09\nAL2≈315.88\nS1≈580.23\nS2≈592.24",
+        "description": "解析每行第二列，允许绝对误差 ±2 MPa。例如反馈“AL1 的抗拉强度应约为 310.09 MPa，你得到 {actual}”；若数值小了约 1000 倍，提示检查 force_kN 是否乘 1000；若小了约 6 倍，提示面积公式是否用了直径而不是半径。"
+      },
+      {
+        "input": "同一数据，检查 A_pct 列",
+        "expected_output": "AL1≈13.00\nAL2≈14.00\nS1≈24.00\nS2≈25.00",
+        "description": "解析每行第三列，允许绝对误差 ±0.2 个百分点。例如反馈“AL1 的断后伸长率应约为 13.00%，你得到 {actual}”；若数值约小 100 倍，提示 strain 的最大值还要乘 100。"
+      }
+    ],
+    "hints": [
+      "两张表用 merge(..., on='specimen', how='left') 合并；面积 A0 = π × (diameter_mm / 2) ** 2。",
+      "groupby('specimen').agg() 一次求两个最大值，再对 strain 最大值乘 100；打印前注意排序。"
+    ],
+    "common_errors": [
+      "force_kN 忘记乘 1000 换算成 N，或面积用了 diameter_mm 而没有除以 2，导致 Rm 量级不对。",
+      "用 mean() 代替 max() 求 Rm；或把 A_pct 算成 0.2% 的 Rp0.2，而不是最大工程应变乘 100。"
+    ],
+    "solution": "import numpy as np\nimport pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\nmeta = pd.read_excel(\"data/specimen_meta.xlsx\", sheet_name=\"specimens\")\n\nmerged = curves.merge(meta, on=\"specimen\", how=\"left\")\nmerged[\"area_mm2\"] = np.pi * (merged[\"diameter_mm\"] / 2) ** 2\nmerged[\"stress_MPa\"] = merged[\"force_kN\"] * 1000 / merged[\"area_mm2\"]\nmerged[\"strain\"] = merged[\"displacement_mm\"] / merged[\"gauge_length_mm\"]\n\nsummary = (\n    merged.groupby(\"specimen\")\n    .agg(Rm_MPa=(\"stress_MPa\", \"max\"), A_pct=(\"strain\", \"max\"))\n    .reset_index()\n    .sort_values(\"specimen\")\n)\nsummary[\"A_pct\"] = summary[\"A_pct\"] * 100\n\nfor row in summary.itertuples(index=False):\n    print(f\"{row.specimen} {row.Rm_MPa:.2f} {row.A_pct:.2f}\")\n"
+  },
+  {
+    "id": "ex-batch-export-specimen",
+    "title": "按试样批量导出曲线文件",
+    "difficulty": "进阶",
+    "scene": "试验室要把一张完整的拉伸曲线表拆成每个试样一个文件，分别交给不同技术员。原始数据在 data/tensile_curves.csv，需要按 specimen 分成 4 个 CSV 文件，并生成一个清单。",
+    "task": "读取 data/tensile_curves.csv，按 specimen 分组，每组按 displacement_mm 升序；每组只保留 force_kN、displacement_mm 两列，导出为 outputs/<specimen>.csv（不写行号）。同时写入 outputs/manifest.txt，每个试样一行：<specimen> <rows>；最后把同样内容打印到屏幕。",
+    "starter_code": "import pandas as pd\nfrom pathlib import Path\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\n\n# TODO 1: 按 specimen 分组，并按 displacement_mm 排序\n# TODO 2: 分别导出 outputs/<specimen>.csv，只保留 force_kN、displacement_mm\n# TODO 3: 写入 outputs/manifest.txt，每行：specimen rows\n# TODO 4: 把同样内容打印出来\n",
+    "test_cases": [
+      {
+        "input": "读取 data/tensile_curves.csv，检查屏幕输出中的试样与行数",
+        "expected_output": "AL1 82\nAL2 82\nS1 82\nS2 82",
+        "description": "逐行检查 specimen 和 rows。若某组行数不是 82，反馈“{specimen} 应有 82 行，你得到 {actual}”；若输出为空，检查分组后是否同时写文件和打印。"
+      },
+      {
+        "input": "检查 outputs/AL1.csv、outputs/AL2.csv、outputs/S1.csv、outputs/S2.csv",
+        "expected_output": "4 个文件均存在；每个文件表头为 force_kN,displacement_mm；每个文件 82 行数据",
+        "description": "文件不存在时反馈“未找到 outputs/{specimen}.csv，请在循环内用 to_csv 导出，路径带 outputs/”；行数不符时定位到对应试样；若表头多出 Unnamed 列，提示 to_csv 忘记写 index=False。"
+      },
+      {
+        "input": "检查 outputs/manifest.txt 与屏幕输出",
+        "expected_output": "manifest.txt 共 4 行：AL1 82、AL2 82、S1 82、S2 82",
+        "description": "读取 manifest.txt 并与屏幕输出、期望四行逐项比较。缺失或顺序不对时给出实际内容；若数字用科学计数法或带引号，提示使用 f-string 写成普通的 specimen rows。"
+      }
+    ],
+    "hints": [
+      "用 groupby('specimen') 遍历每组，组内先 sort_values('displacement_mm')，再用 to_csv 写出。",
+      "写文件路径可以用 Path('outputs') / f'{specimen}.csv'；清单用 with open(..., 'w', encoding='utf-8') 或 Path.write_text 写出。"
+    ],
+    "common_errors": [
+      "to_csv 忘记 index=False，每个输出文件多了行号列；或把 force_kN、displacement_mm 以外的列也写进了文件。",
+      "输出文件名不是 outputs/<specimen>.csv，或 manifest 中的行数与实际分组行数不一致。"
+    ],
+    "solution": "import pandas as pd\nfrom pathlib import Path\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\nout_dir = Path(\"outputs\")\nout_dir.mkdir(exist_ok=True)\n\nmanifest_lines = []\nfor specimen, group in curves.groupby(\"specimen\", sort=True):\n    group = group.sort_values(\"displacement_mm\")\n    group[[\"force_kN\", \"displacement_mm\"]].to_csv(\n        out_dir / f\"{specimen}.csv\", index=False\n    )\n    manifest_lines.append(f\"{specimen} {len(group)}\")\n\n(out_dir / \"manifest.txt\").write_text(\n    \"\\n\".join(manifest_lines) + \"\\n\", encoding=\"utf-8\"\n)\nprint(\"\\n\".join(manifest_lines))\n"
+  }
+]

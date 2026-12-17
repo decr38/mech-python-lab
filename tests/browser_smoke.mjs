@@ -207,6 +207,14 @@ async function navigateModule(id) {
   );
 }
 
+async function navigatePractice(id) {
+  await cdp.eval(`location.hash = ${JSON.stringify(`#/practice/${encodeURIComponent(id)}`)}; true`);
+  await waitFor(
+    `!!document.querySelector('.practice-view[data-module-id="${id}"] .editor-input')`,
+    { timeout: 45_000, label: `practice ${id}` },
+  );
+}
+
 async function setEditor(code) {
   const ok = await cdp.eval(`(() => {
     const textarea = document.querySelector('.editor-input');
@@ -326,6 +334,7 @@ async function stateSummary() {
     if (!stored) return null;
     return {
       progress: Object.keys(stored.progress || {}),
+      practiceProgress: Object.keys(stored.practiceProgress || {}),
       snippets: (stored.snippets || []).map((snippet) => ({ title: snippet.title, moduleId: snippet.moduleId })),
       notes: Object.entries(stored.notes || {}).filter(([, note]) => note.text.trim()).map(([id, note]) => ({ id, text: note.text })),
       lastLocation: stored.lastLocation,
@@ -340,6 +349,12 @@ async function main() {
     const exercise = JSON.parse(await readFile(path.join(ROOT, "content", module.exercise), "utf8"));
     exercises.set(module.id, exercise);
   }
+  const practiceBank = JSON.parse(
+    await readFile(path.join(ROOT, "content", manifest.practice.bank), "utf8"),
+  );
+  const practiceGrading = JSON.parse(
+    await readFile(path.join(ROOT, "content", manifest.practice.grading), "utf8"),
+  );
 
   server = createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -423,6 +438,7 @@ async function main() {
   await screenshot("home-desktop.png");
 
   const summary = [];
+  const practiceSummary = [];
   for (const module of manifest.modules) {
     const exercise = exercises.get(module.id);
     console.log(`\nModule ${module.id}: ${exercise.title}`);
@@ -538,6 +554,82 @@ async function main() {
   if (snippetCards !== 1) throw new Error(`Expected one snippet card, got ${snippetCards}`);
   await cdp.eval(`document.querySelector('#codebook-dialog [data-close-dialog]').click(); true`);
   console.log("Codebook and note drawers work and persist to localStorage.");
+
+  /* Course outline and practice bank pages. */
+  console.log("\nChecking the course outline and practice-bank pages…");
+  await cdp.eval(`location.hash = '#/outline'; true`);
+  await waitFor(
+    `document.querySelectorAll('#outline-article table tbody tr').length === 11 && !!document.querySelector('#outline-article h1')`,
+    { timeout: 15_000, label: "outline page" },
+  );
+  const outlineInfo = await cdp.eval(`(() => ({
+    title: document.querySelector('#outline-article h1')?.textContent || '',
+    rows: document.querySelectorAll('#outline-article table tbody tr').length,
+    navActive: document.querySelector('.nav-utility[href="#/outline"]')?.classList.contains('is-current') || false,
+  }))()`);
+  if (!outlineInfo.title.includes("课程大纲") || outlineInfo.rows !== 11 || !outlineInfo.navActive) {
+    throw new Error(`Outline page is incomplete: ${JSON.stringify(outlineInfo)}`);
+  }
+  await sleep(300);
+  await screenshot("outline-desktop.png");
+  await cdp.eval(`document.querySelector('.nav-utility[href="#/practice"]').click(); true`);
+  await waitFor(
+    `!!document.querySelector('.practice-bank') && document.querySelectorAll('#practice-grid .practice-card').length === ${practiceBank.length}`,
+    { timeout: 15_000, label: "practice bank page" },
+  );
+  const bankInfo = await cdp.eval(`(() => ({
+    cards: document.querySelectorAll('#practice-grid .practice-card').length,
+    rules: document.querySelector('#bank-rules')?.innerText || '',
+    navActive: document.querySelector('.nav-utility[href="#/practice"]')?.classList.contains('is-current') || false,
+  }))()`);
+  if (bankInfo.cards !== practiceBank.length || !bankInfo.rules.includes("判题规则") || !bankInfo.navActive) {
+    throw new Error(`Practice bank page is incomplete: ${JSON.stringify({ ...bankInfo, rules: bankInfo.rules.slice(0, 80) })}`);
+  }
+  await sleep(300);
+  await screenshot("practice-bank.png");
+  console.log(`  outline: 11 rows; practice bank: ${practiceBank.length} cards with grading rules.`);
+
+  /* Run every practice-bank reference solution through the real editor. */
+  console.log("\nRunning all practice-bank questions…");
+  for (const question of practiceBank) {
+    const config = practiceGrading[question.id];
+    const exercise = {
+      checks: config.checks,
+      solution: config.solution || question.solution,
+      packages: config.packages || [],
+    };
+    await navigatePractice(question.id);
+    const pageInfo = await cdp.eval(`(() => ({
+      title: document.querySelector('.practice-view #lesson-article h1')?.textContent || '',
+      checks: document.querySelectorAll('#lesson-article li').length,
+      solutionCollapsed: !document.querySelector('.solution-details')?.open,
+    }))()`);
+    if (pageInfo.title !== question.title || !pageInfo.solutionCollapsed) {
+      throw new Error(`Practice page did not render correctly for ${question.id}: ${JSON.stringify(pageInfo)}`);
+    }
+    const info = await runSolution(question, exercise);
+    const state = await stateSummary();
+    if (!state?.practiceProgress.includes(question.id)) {
+      throw new Error(`${question.id} passed but practiceProgress was not recorded`);
+    }
+    if (state.progress.length !== manifest.modules.length) {
+      throw new Error(`${question.id} should not change the main-course progress count`);
+    }
+    practiceSummary.push({ id: question.id, score: info.score, figures: info.figures });
+    console.log(`  PASS ${question.id} ${info.score}${info.figures ? ` · ${info.figures} figure(s)` : ""}`);
+  }
+  const afterPractice = await stateSummary();
+  if (afterPractice.practiceProgress.length !== practiceBank.length) {
+    throw new Error(`Expected ${practiceBank.length} practice completions, got ${afterPractice.practiceProgress.length}`);
+  }
+  await cdp.eval(`location.hash = '#/practice'; true`);
+  await waitFor(
+    `document.querySelectorAll('#practice-grid .practice-card.is-done').length === ${practiceBank.length}`,
+    { timeout: 15_000, label: "completed practice cards" },
+  );
+  await sleep(300);
+  await screenshot("practice-bank-complete.png");
+  console.log(`  ${practiceBank.length} practice questions passed; main progress still ${afterPractice.progress.length}/${manifest.modules.length}.`);
 
   /* Timeout + interpreter recovery. */
   console.log("\nTesting the 12-second execution limit and worker recovery…");
@@ -655,7 +747,11 @@ async function main() {
   for (const item of summary) {
     console.log(`  ${item.id}: ${item.score}${item.figures ? `, ${item.figures} figure(s)` : ""}`);
   }
+  for (const item of practiceSummary) {
+    console.log(`  practice/${item.id}: ${item.score}${item.figures ? `, ${item.figures} figure(s)` : ""}`);
+  }
   console.log(`  modules completed: ${finalState.progress.length}/${manifest.modules.length}`);
+  console.log(`  practice completed: ${finalState.practiceProgress.length}/${practiceBank.length}`);
   console.log(`  snippets: ${finalState.snippets.length}, notes: ${finalState.notes.length}`);
   console.log("BROWSER E2E PASS");
 }

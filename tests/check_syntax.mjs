@@ -55,9 +55,63 @@ for (const module of manifest.modules) {
   }
 }
 
+if (manifest.outline) {
+  const target = path.join(root, "content", manifest.outline);
+  try {
+    if (!statSync(target).isFile()) throw new Error("not a file");
+  } catch {
+    failed = true;
+    console.error(`Missing outline target: ${manifest.outline}`);
+  }
+}
+
+if (manifest.practice) {
+  for (const field of ["bank", "grading", "rules"]) {
+    const relative = manifest.practice[field];
+    if (!relative) {
+      failed = true;
+      console.error(`Missing practice config field: ${field}`);
+      continue;
+    }
+    const target = path.join(root, "content", relative);
+    try {
+      if (!statSync(target).isFile()) throw new Error("not a file");
+    } catch {
+      failed = true;
+      console.error(`Missing practice content target: ${field} -> ${relative}`);
+    }
+  }
+  try {
+    const bank = JSON.parse(readFileSync(path.join(root, "content", manifest.practice.bank), "utf8"));
+    const grading = JSON.parse(readFileSync(path.join(root, "content", manifest.practice.grading), "utf8"));
+    const bankIds = new Set(bank.map((question) => question.id));
+    const gradingIds = new Set(Object.keys(grading));
+    if (bankIds.size !== bank.length) {
+      failed = true;
+      console.error("Practice bank has duplicate question ids.");
+    }
+    for (const id of bankIds) {
+      if (!gradingIds.has(id)) {
+        failed = true;
+        console.error(`Practice question has no grading config: ${id}`);
+      }
+    }
+    for (const id of gradingIds) {
+      if (!bankIds.has(id)) {
+        failed = true;
+        console.error(`Grading config has no bank question: ${id}`);
+      }
+    }
+  } catch (error) {
+    failed = true;
+    console.error(`Practice bank validation failed: ${error.message}`);
+  }
+}
+
 if (failed) {
   process.exitCode = 1;
 } else {
-  console.log(`Syntax check passed: ${jsFiles.length} JS modules, ${jsonFiles.length} JSON files, ${manifest.modules.length} modules.`);
+  console.log(
+    `Syntax check passed: ${jsFiles.length} JS modules, ${jsonFiles.length} JSON files, ${manifest.modules.length} modules, ${manifest.practice ? "practice bank present" : "no practice bank"}.`,
+  );
 }
-

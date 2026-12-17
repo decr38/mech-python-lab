@@ -39,11 +39,11 @@
       "id": "03-numpy",
       "kind": "lesson",
       "label": "第 3 课",
-      "title": "尺寸数据：NumPy 数组与 Cpk",
+      "title": "NumPy：轴承套圈内径的 Cpk",
       "shortTitle": "NumPy 与 Cpk",
-      "summary": "用数组一次性处理 20 个孔径，算均值、样本标准差、超差数量和过程能力指数 Cpk。",
-      "outcome": "会用布尔掩码筛数据，能区分总体/样本标准差，并读懂 Cpk 这个工程指标。",
-      "duration": "35 分钟",
+      "summary": "用 NumPy 数组处理 20 个轴承套圈内径，算均值、样本标准差、超差数量和 Cpk，再独立完成 16 个轴颈的随堂练习。",
+      "outcome": "会用布尔掩码筛数据，能用 ddof=1 计算样本标准差，并解释 Cpk 的意义与局限。",
+      "duration": "50 分钟",
       "topics": ["ndarray", "布尔掩码", "std(ddof=1)", "Cpk"],
       "file": "lessons/03-numpy/lesson.md",
       "exercise": "lessons/03-numpy/exercise.json"
@@ -87,5 +87,11 @@
       "file": "project/lesson.md",
       "exercise": "project/exercise.json"
     }
-  ]
+  ],
+  "outline": "outline/outline.md",
+  "practice": {
+    "bank": "practice/bank.json",
+    "grading": "practice/grading.json",
+    "rules": "practice/rules.md"
+  }
 }

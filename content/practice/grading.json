@@ -1,0 +1,425 @@
+{
+  "ex-csv-basic-stats": {
+    "minutes": "约 15 分钟",
+    "summary": "读取拉伸曲线，保存并打印行数、试样数、force_kN 均值与最大值。",
+    "packages": ["pandas"],
+    "note": "自动验收会读取变量 `rows`、`specimens`、`mean_force_kN`、`max_force_kN`。请把四个结果保存到这些变量，再按要求打印。",
+    "solution": "import pandas as pd\n\ncurves = pd.read_csv(\"data/tensile_curves.csv\")\n\nrows = len(curves)\nspecimens = curves[\"specimen\"].nunique()\nmean_force_kN = curves[\"force_kN\"].mean()\nmax_force_kN = curves[\"force_kN\"].max()\n\nprint(f\"rows={rows}\")\nprint(f\"specimens={specimens}\")\nprint(f\"mean_force_kN={mean_force_kN:.3f}\")\nprint(f\"max_force_kN={max_force_kN:.3f}\")\n",
+    "checks": [
+      {
+        "id": "p-csv-rows",
+        "label": "数据行数 rows 正确",
+        "type": "var",
+        "name": "rows",
+        "op": "equal",
+        "expected": 328,
+        "targets": ["rows"],
+        "hint": "行数用 len(curves)，不要把行数写成列数 curves.shape[1]。"
+      },
+      {
+        "id": "p-csv-specimens",
+        "label": "试样数 specimens 正确",
+        "type": "var",
+        "name": "specimens",
+        "op": "equal",
+        "expected": 4,
+        "targets": ["specimens"],
+        "hint": "不同试样数用 curves['specimen'].nunique()。"
+      },
+      {
+        "id": "p-csv-mean",
+        "label": "force_kN 均值正确（允许 ±0.01）",
+        "type": "var",
+        "name": "mean_force_kN",
+        "op": "close",
+        "expected": 28.158498780487808,
+        "tol": 0.01,
+        "targets": ["mean_force_kN"],
+        "hint": "列名是 force_kN，大小写和下划线都要一致；用 .mean() 求均值。"
+      },
+      {
+        "id": "p-csv-max",
+        "label": "force_kN 最大值正确（允许 ±0.02）",
+        "type": "var",
+        "name": "max_force_kN",
+        "op": "close",
+        "expected": 46.5144,
+        "tol": 0.02,
+        "targets": ["max_force_kN"],
+        "hint": "最大值用 .max()，不要用 .sum() 或把行数当最大值。"
+      },
+      {
+        "id": "p-csv-output",
+        "label": "按格式输出四行结果",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "rows=\\d+\\s+specimens=\\d+\\s+mean_force_kN=-?\\d+(?:\\.\\d+)?\\s+max_force_kN=-?\\d+(?:\\.\\d+)?",
+        "hint": "按 rows=、specimens=、mean_force_kN=、max_force_kN= 四行打印；均值与最大值保留 3 位小数。"
+      }
+    ]
+  },
+  "ex-filter-incoming": {
+    "minutes": "约 15 分钟",
+    "summary": "读 Excel，新增偏差与合格列，筛出并打印超差零件。",
+    "packages": ["pandas", "openpyxl"],
+    "note": "自动验收会检查 `inspection` 中是否新增了 `deviation_mm` 和 `passed` 两列，并检查 stdout 中的 failed 数量和超差编号。",
+    "checks": [
+      {
+        "id": "p-filter-columns",
+        "label": "已新增 deviation_mm 与 passed 两列",
+        "type": "expr",
+        "expr": "(\"deviation_mm\" in inspection.columns) and (\"passed\" in inspection.columns)",
+        "op": "truthy",
+        "targets": ["inspection"],
+        "hint": "先写 inspection['deviation_mm'] = measured_mm - nominal_mm，再写 passed 列。"
+      },
+      {
+        "id": "p-filter-passed",
+        "label": "passed 列的合格判定正确",
+        "type": "expr",
+        "expr": "int(inspection[\"passed\"].sum())",
+        "op": "equal",
+        "expected": 12,
+        "targets": ["passed"],
+        "hint": "偏差有正有负：合格条件是 abs(偏差) <= 0.05；用 .abs()，边界值不算超差。"
+      },
+      {
+        "id": "p-filter-failed-count",
+        "label": "stdout 的 failed 数量正确",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "(?:^|\\n)failed=6(?:\\s|$)",
+        "targets": ["print"],
+        "hint": "先打印 failed=数量，再逐行打印 part_id；如果数量不对，检查漏 abs() 或边界用了 <。"
+      },
+      {
+        "id": "p-filter-failed-ids",
+        "label": "超差编号与排序正确",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "DY-003\\s+HX-101\\s+HX-102\\s+HX-105\\s+QH-201\\s+QH-205",
+        "targets": ["print", "sort_values"],
+        "hint": "筛出 ~inspection['passed'] 后按 part_id 升序；不要忘记打印最后一行 QH-205。"
+      }
+    ]
+  },
+  "ex-group-specimen": {
+    "minutes": "约 20 分钟",
+    "summary": "按 specimen 分组，计算记录数、平均力和最大力，保存为 stats 并打印。",
+    "packages": ["pandas"],
+    "note": "自动验收会读取变量 `stats`（包含 specimen、rows、mean_force_kN、max_force_kN 四列）。请把汇总结果保存到 stats，再按格式打印。",
+    "checks": [
+      {
+        "id": "p-group-columns",
+        "label": "stats 的列名与列顺序正确",
+        "type": "expr",
+        "expr": "list(stats.columns)",
+        "op": "equal",
+        "expected": ["specimen", "rows", "mean_force_kN", "max_force_kN"],
+        "targets": ["stats"],
+        "hint": "groupby 后用 agg() 并 reset_index()，统计量列名要和题目保持一致。"
+      },
+      {
+        "id": "p-group-rows",
+        "label": "每个试样的记录数正确",
+        "type": "expr",
+        "expr": "stats.sort_values(\"specimen\")[\"rows\"].tolist()",
+        "op": "equal",
+        "expected": [82, 82, 82, 82],
+        "targets": ["stats"],
+        "hint": "记录数用 size；四个试样应当一样多，但不要直接把 82 写死，让代码自己数。"
+      },
+      {
+        "id": "p-group-mean",
+        "label": "各试样的平均力正确（允许 ±0.02）",
+        "type": "expr",
+        "expr": "stats.sort_values(\"specimen\")[\"mean_force_kN\"].tolist()",
+        "op": "close",
+        "expected": [20.118, 20.511, 35.611, 36.395],
+        "tol": 0.02,
+        "targets": ["mean_force_kN"],
+        "hint": "每组求 force_kN 的 mean；如果四个值相同，可能是用了整列的均值。"
+      },
+      {
+        "id": "p-group-max",
+        "label": "各试样的最大力正确（允许 ±0.02）",
+        "type": "expr",
+        "expr": "stats.sort_values(\"specimen\")[\"max_force_kN\"].tolist()",
+        "op": "close",
+        "expected": [24.354, 24.809, 45.571, 46.514],
+        "tol": 0.02,
+        "targets": ["max_force_kN"],
+        "hint": "每组求 force_kN 的 max；不要用 mean 或 sum 代替。"
+      },
+      {
+        "id": "p-group-output",
+        "label": "按格式打印四个试样",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "AL1\\s+82\\s+20\\.118\\s+24\\.354\\s+AL2\\s+82\\s+20\\.511\\s+24\\.809\\s+S1\\s+82\\s+35\\.611\\s+45\\.571\\s+S2\\s+82\\s+36\\.395\\s+46\\.514",
+        "targets": ["print"],
+        "hint": "按 specimen 升序打印；每个数保留 3 位小数；不要输出表头。"
+      }
+    ]
+  },
+  "ex-plot-vibration": {
+    "minutes": "约 25 分钟",
+    "summary": "读取轴承座振动数据，计算峰值与 RMS，画时域图并保存 PNG。",
+    "packages": ["numpy", "pandas", "matplotlib"],
+    "note": "自动验收会读取变量 `peak_index`、`peak_time_s`、`peak_accel_g`、`rms_accel_g`、`fig`、`ax`，并检查保存的 PNG。",
+    "checks": [
+      {
+        "id": "p-vib-index",
+        "label": "峰值索引 peak_index 正确",
+        "type": "var",
+        "name": "peak_index",
+        "op": "equal",
+        "expected": 691,
+        "targets": ["peak_index"],
+        "hint": "用 np.argmax(np.abs(accel_g))；直接用 accel_g 会找到最大正峰。"
+      },
+      {
+        "id": "p-vib-time",
+        "label": "峰值时间 peak_time_s 正确（允许 ±0.001）",
+        "type": "var",
+        "name": "peak_time_s",
+        "op": "close",
+        "expected": 1.15167,
+        "tol": 0.001,
+        "targets": ["peak_time_s"],
+        "hint": "用 time_s[peak_index]，不要把索引当成时间。"
+      },
+      {
+        "id": "p-vib-accel",
+        "label": "峰值加速度 peak_accel_g 正确（允许 ±0.001）",
+        "type": "var",
+        "name": "peak_accel_g",
+        "op": "close",
+        "expected": -2.249917,
+        "tol": 0.001,
+        "targets": ["peak_accel_g"],
+        "hint": "accel_g[peak_index] 是负值；不要用 abs(accel_g[peak_index]) 把符号丢掉。"
+      },
+      {
+        "id": "p-vib-rms",
+        "label": "RMS 加速度正确（允许 ±0.002）",
+        "type": "var",
+        "name": "rms_accel_g",
+        "op": "close",
+        "expected": 0.3939777235976735,
+        "tol": 0.002,
+        "targets": ["rms_accel_g"],
+        "hint": "rms_accel_g = sqrt(mean(accel_g ** 2))，先平方，再平均，最后开方。"
+      },
+      {
+        "id": "p-vib-plot-line",
+        "label": "已画出 1201 点的时域波形",
+        "type": "expr",
+        "expr": "len(ax.lines) >= 1 and len(ax.lines[0].get_xdata()) == len(time_s)",
+        "op": "truthy",
+        "targets": ["ax.plot"],
+        "hint": "用 ax.plot(time_s, accel_g, ...) 画波形；不要忘记 fig, ax = plt.subplots(...)。"
+      },
+      {
+        "id": "p-vib-plot-peak",
+        "label": "已用散点标出峰值",
+        "type": "expr",
+        "expr": "len(ax.collections) >= 1",
+        "op": "truthy",
+        "targets": ["ax.scatter"],
+        "hint": "调用 ax.scatter([peak_time_s], [peak_accel_g], ...) 标出峰值。"
+      },
+      {
+        "id": "p-vib-title",
+        "label": "图标题正确",
+        "type": "expr",
+        "expr": "ax.get_title()",
+        "op": "equal",
+        "expected": "Bearing Housing Vibration",
+        "targets": ["ax.set_title"],
+        "hint": "标题必须使用英文 Bearing Housing Vibration，避免本次运行的中文字体缺字。"
+      },
+      {
+        "id": "p-vib-xlabel",
+        "label": "x 轴标签与单位正确",
+        "type": "expr",
+        "expr": "ax.get_xlabel()",
+        "op": "equal",
+        "expected": "Time (s)",
+        "targets": ["ax.set_xlabel"],
+        "hint": "x 轴标签写成 Time (s)，包含单位。"
+      },
+      {
+        "id": "p-vib-ylabel",
+        "label": "y 轴标签与单位正确",
+        "type": "expr",
+        "expr": "ax.get_ylabel()",
+        "op": "equal",
+        "expected": "Acceleration (g)",
+        "targets": ["ax.set_ylabel"],
+        "hint": "y 轴标签写成 Acceleration (g)，包含单位。"
+      },
+      {
+        "id": "p-vib-legend",
+        "label": "图例包含曲线与峰值",
+        "type": "expr",
+        "expr": "ax.get_legend() is not None and len(ax.get_legend().get_texts()) >= 2",
+        "op": "truthy",
+        "targets": ["ax.legend"],
+        "hint": "给 plot 与 scatter 都设置 label，然后调用 ax.legend()。"
+      },
+      {
+        "id": "p-vib-file",
+        "label": "PNG 文件已保存",
+        "type": "file",
+        "path": "outputs/vibration_exercise.png",
+        "min_bytes": 8000,
+        "hint": "用 fig.savefig('outputs/vibration_exercise.png', dpi=130) 保存，文件名和路径要与题目一致。"
+      },
+      {
+        "id": "p-vib-output",
+        "label": "按格式打印四个统计量",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "peak_index=\\d+\\s+peak_time_s=\\d+(?:\\.\\d+)?\\s+peak_accel_g=-?\\d+(?:\\.\\d+)?\\s+rms_accel_g=\\d+(?:\\.\\d+)?",
+        "targets": ["print"],
+        "hint": "按 peak_index=、peak_time_s=、peak_accel_g=、rms_accel_g= 四行打印；时间保留 5 位小数，加速度保留 6 位，RMS 保留 3 位。"
+      }
+    ]
+  },
+  "ex-merge-tensile-summary": {
+    "minutes": "约 25 分钟",
+    "summary": "合并曲线与试样信息，按试样汇总 Rm 与 A%，保存为 summary 并打印。",
+    "packages": ["numpy", "pandas", "openpyxl"],
+    "note": "自动验收会读取变量 `summary`（含 specimen、Rm_MPa、A_pct 三列），并检查屏幕输出。请把汇总结果保存到 summary，再按格式打印。",
+    "checks": [
+      {
+        "id": "p-summary-columns",
+        "label": "summary 的列名与列顺序正确",
+        "type": "expr",
+        "expr": "list(summary.columns)",
+        "op": "equal",
+        "expected": ["specimen", "Rm_MPa", "A_pct"],
+        "targets": ["summary"],
+        "hint": "分组聚合后用 reset_index()，列名要与题目一致；A_pct 需要乘 100。"
+      },
+      {
+        "id": "p-summary-specimens",
+        "label": "summary 包含四个试样且排序正确",
+        "type": "expr",
+        "expr": "summary.sort_values(\"specimen\")[\"specimen\"].tolist()",
+        "op": "equal",
+        "expected": ["AL1", "AL2", "S1", "S2"],
+        "targets": ["summary"],
+        "hint": "合并后按 specimen 分组并排序；如果行数不对，检查 merge 的 on 参数是否是 specimen。"
+      },
+      {
+        "id": "p-summary-rm",
+        "label": "抗拉强度 Rm_MPa 正确（允许 ±2 MPa）",
+        "type": "expr",
+        "expr": "summary.sort_values(\"specimen\")[\"Rm_MPa\"].tolist()",
+        "op": "close",
+        "expected": [310.09, 315.88, 580.23, 592.24],
+        "tol": 2.0,
+        "targets": ["Rm_MPa"],
+        "hint": "σ = force_kN × 1000 / 面积；面积 = π × (直径 / 2)²；抗拉强度取最大应力，不是平均应力。"
+      },
+      {
+        "id": "p-summary-a",
+        "label": "断后伸长率 A_pct 正确（允许 ±0.2 个百分点）",
+        "type": "expr",
+        "expr": "summary.sort_values(\"specimen\")[\"A_pct\"].tolist()",
+        "op": "close",
+        "expected": [13.0, 14.0, 24.0, 25.0],
+        "tol": 0.2,
+        "targets": ["A_pct"],
+        "hint": "A_pct = 最大工程应变 × 100；应变是位移除以标距，不是位移本身。"
+      },
+      {
+        "id": "p-summary-output",
+        "label": "按格式打印四个试样",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "AL1\\s+310\\.09\\s+13\\.00\\s+AL2\\s+315\\.88\\s+14\\.00\\s+S1\\s+580\\.23\\s+24\\.00\\s+S2\\s+592\\.24\\s+25\\.00",
+        "targets": ["print"],
+        "hint": "按 specimen 升序打印 specimen Rm_MPa A_pct；Rm 和 A_pct 都保留 2 位小数。"
+      }
+    ]
+  },
+  "ex-batch-export-specimen": {
+    "minutes": "约 20 分钟",
+    "summary": "按试样批量导出 4 个 CSV，生成 manifest 并打印行数。",
+    "packages": ["pandas"],
+    "note": "自动验收会读取 `outputs/` 下的 4 个 CSV 和 `manifest.txt`，以及 stdout 的四行汇总。",
+    "checks": [
+      {
+        "id": "p-batch-output",
+        "label": "stdout 的试样与行数正确",
+        "type": "stdout",
+        "op": "regex",
+        "expected": "AL1\\s+82\\s+AL2\\s+82\\s+S1\\s+82\\s+S2\\s+82",
+        "targets": ["print"],
+        "hint": "遍历 groupby('specimen') 的结果时打印 f\"{specimen} {len(group)}\"，顺序应为 AL1、AL2、S1、S2。"
+      },
+      {
+        "id": "p-batch-file-al1",
+        "label": "已生成 outputs/AL1.csv",
+        "type": "file",
+        "path": "outputs/AL1.csv",
+        "min_bytes": 100,
+        "hint": "在循环中用 group[['force_kN', 'displacement_mm']].to_csv(out_dir / f'{specimen}.csv', index=False)。"
+      },
+      {
+        "id": "p-batch-file-al2",
+        "label": "已生成 outputs/AL2.csv",
+        "type": "file",
+        "path": "outputs/AL2.csv",
+        "min_bytes": 100,
+        "hint": "确认文件名取自 specimen 分组键（AL2）；不要只导出第一个试样。"
+      },
+      {
+        "id": "p-batch-file-s1",
+        "label": "已生成 outputs/S1.csv",
+        "type": "file",
+        "path": "outputs/S1.csv",
+        "min_bytes": 100,
+        "hint": "确认文件名取自 specimen 分组键（S1）；不要手写成只有 AL1、AL2。"
+      },
+      {
+        "id": "p-batch-file-s2",
+        "label": "已生成 outputs/S2.csv",
+        "type": "file",
+        "path": "outputs/S2.csv",
+        "min_bytes": 100,
+        "hint": "确认最后一个试样 S2 也被循环导出，没有在循环里提前结束。"
+      },
+      {
+        "id": "p-batch-shapes",
+        "label": "4 个 CSV 的行数与列名正确",
+        "type": "expr",
+        "expr": "all(list(pd.read_csv(f\"outputs/{s}.csv\").shape) == [82, 2] and list(pd.read_csv(f\"outputs/{s}.csv\").columns) == [\"force_kN\", \"displacement_mm\"] for s in [\"AL1\", \"AL2\", \"S1\", \"S2\"])",
+        "op": "truthy",
+        "targets": ["to_csv"],
+        "hint": "每个文件只保留 force_kN、displacement_mm 两列，并写 index=False；行数应与每组的记录数一致。"
+      },
+      {
+        "id": "p-batch-manifest-file",
+        "label": "已生成 outputs/manifest.txt",
+        "type": "file",
+        "path": "outputs/manifest.txt",
+        "min_bytes": 10,
+        "hint": "把四行 specimen rows 写入 outputs/manifest.txt，不要只打印到屏幕。"
+      },
+      {
+        "id": "p-batch-manifest",
+        "label": "manifest.txt 的四行内容正确",
+        "type": "expr",
+        "expr": "__import__(\"pathlib\").Path(\"outputs/manifest.txt\").read_text(encoding=\"utf-8\").strip().splitlines()",
+        "op": "equal",
+        "expected": ["AL1 82", "AL2 82", "S1 82", "S2 82"],
+        "targets": ["write_text", "manifest_lines", "open"],
+        "hint": "manifest 每行应为 specimen rows，顺序与打印一致；用 '\\n'.join(manifest_lines) 写入，末尾多一个换行不影响比较。"
+      }
+    ]
+  }
+}

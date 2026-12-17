@@ -1,21 +1,21 @@
 {
   "id": "ex-03-numpy",
-  "title": "随堂任务：20 个孔径的 Cpk",
-  "summary": "用 NumPy 数组算均值、样本标准差、超差清单和 Cpk，并打印汇总。",
+  "title": "随堂任务：16 个齿轮轴轴颈的 Cpk",
+  "summary": "按左侧示例，用 NumPy 计算 16 个轴颈的均值、样本标准差、超差值、Cpk，并保存为指定变量。",
   "packages": ["numpy"],
-  "starterCode": "import numpy as np\n\ndiameters = np.array([\n    30.011, 30.006, 30.018, 29.997, 30.022,\n    30.009, 30.015, 30.004, 30.027, 30.012,\n    30.000, 30.019, 30.008, 30.024, 29.991,\n    30.013, 30.005, 30.021, 30.016, 30.010,\n])\n\nlsl = 30.000\nusl = 30.025\n\n# TODO 1：均值\nmean_mm = 0.0\n\n# TODO 2：样本标准差，注意 ddof=1\nstd_mm = 0.0\n\n# TODO 3：用布尔掩码找出超差值，保持原顺序\nout_of_spec = np.array([])\n\n# TODO 4：Cpk = min(USL - mean, mean - LSL) / (3 * std)\ncpk = 0.0\n\n# TODO 5：按格式打印\n# 均值 30.0114 mm，样本标准差 0.0093 mm，超差 3 件，Cpk 0.409\nprint(f\"均值 {mean_mm:.4f} mm，样本标准差 {std_mm:.4f} mm，超差 {len(out_of_spec)} 件，Cpk {cpk:.3f}\")\n",
-  "solution": "import numpy as np\n\ndiameters = np.array([\n    30.011, 30.006, 30.018, 29.997, 30.022,\n    30.009, 30.015, 30.004, 30.027, 30.012,\n    30.000, 30.019, 30.008, 30.024, 29.991,\n    30.013, 30.005, 30.021, 30.016, 30.010,\n])\n\nlsl = 30.000\nusl = 30.025\n\nmean_mm = diameters.mean()\nstd_mm = diameters.std(ddof=1)\n\nout_of_spec = diameters[(diameters < lsl) | (diameters > usl)]\n\ncpk = min(usl - mean_mm, mean_mm - lsl) / (3 * std_mm)\n\nprint(f\"均值 {mean_mm:.4f} mm，样本标准差 {std_mm:.4f} mm，超差 {len(out_of_spec)} 件，Cpk {cpk:.3f}\")\n",
+  "starterCode": "import numpy as np\n\nshaft_diameters = np.array([\n    25.012, 25.018, 25.006, 25.021, 25.015, 24.996, 25.009, 25.024,\n    25.031, 25.014, 25.002, 25.019, 25.008, 25.027, 25.016, 25.011,\n])\nlsl = 25.000\nusl = 25.030\n\n# TODO 1：用 .mean() 求均值\nmean_mm = 0.0\n\n# TODO 2：求样本标准差，注意 ddof=1\nstd_mm = 0.0\n\n# TODO 3：用布尔掩码找出超差值，保持原顺序\nout_of_spec = np.array([])\n\n# TODO 4：Cpk = min(USL - mean, mean - LSL) / (3 * std)\ncpk = 0.0\n\n# TODO 5：把占位的 0 换成计算结果后再运行\n# 建议打印格式：均值 … mm，样本标准差 … mm，超差值 [...]，Cpk …\nprint(f\"均值: {mean_mm:.4f} mm\")\nprint(f\"样本标准差: {std_mm:.4f} mm\")\nprint(f\"超差值: {out_of_spec}\")\nprint(f\"Cpk: {cpk:.3f}\")\n",
+  "solution": "import numpy as np\n\nshaft_diameters = np.array([\n    25.012, 25.018, 25.006, 25.021, 25.015, 24.996, 25.009, 25.024,\n    25.031, 25.014, 25.002, 25.019, 25.008, 25.027, 25.016, 25.011,\n])\nlsl = 25.000\nusl = 25.030\n\nmean_mm = shaft_diameters.mean()\nstd_mm = shaft_diameters.std(ddof=1)\nout_of_spec = shaft_diameters[(shaft_diameters < lsl) | (shaft_diameters > usl)]\ncpk = min(usl - mean_mm, mean_mm - lsl) / (3 * std_mm)\n\nprint(f\"均值: {mean_mm:.4f} mm\")\nprint(f\"样本标准差: {std_mm:.4f} mm\")\nprint(f\"超差值: {out_of_spec}\")\nprint(f\"Cpk: {cpk:.3f}\")\n",
   "checks": [
     {
       "id": "l3-mean",
-      "label": "均值 mean_mm 正确（约 30.0114）",
+      "label": "均值 mean_mm 正确",
       "type": "var",
       "name": "mean_mm",
       "op": "close",
-      "expected": 30.0114,
+      "expected": 25.0143125,
       "tol": 0.001,
       "targets": ["mean_mm"],
-      "hint": "数组的方法写法是 diameters.mean()，结果单位仍是 mm。"
+      "hint": "数组的方法写法是 shaft_diameters.mean()，结果单位仍是 mm。"
     },
     {
       "id": "l3-std",
@@ -23,29 +23,29 @@
       "type": "var",
       "name": "std_mm",
       "op": "close",
-      "expected": 0.009298556764075707,
+      "expected": 0.009155826924241859,
       "tol": 0.00015,
       "targets": ["std_mm"],
-      "hint": "使用 diameters.std(ddof=1)。如果不写 ddof=1，NumPy 默认除以 N，结果会略小。"
+      "hint": "使用 shaft_diameters.std(ddof=1)。不写 ddof=1 会得到总体标准差，数值会略有差异。"
     },
     {
       "id": "l3-out",
-      "label": "超差清单 out_of_spec 正确（3 个值）",
+      "label": "超差清单 out_of_spec 正确",
       "type": "var",
       "name": "out_of_spec",
       "op": "close",
-      "expected": [29.997, 30.027, 29.991],
-      "tol": 1e-9,
+      "expected": [24.996, 25.031],
+      "tol": 1e-09,
       "targets": ["out_of_spec"],
-      "hint": "用 diameters[(diameters < lsl) | (diameters > usl)]。两个比较都加括号，中间用 |；检查是否把 30.000 或 30.025 误判为超差。"
+      "hint": "用 shaft_diameters[(shaft_diameters < lsl) | (shaft_diameters > usl)]。两个比较都加括号，中间用 |；检查是否把 25.000 或 25.030 误判为超差。"
     },
     {
       "id": "l3-cpk",
-      "label": "Cpk 正确（约 0.409）",
+      "label": "Cpk 正确",
       "type": "var",
       "name": "cpk",
       "op": "close",
-      "expected": 0.4086655699818336,
+      "expected": 0.5210707206250588,
       "tol": 0.005,
       "targets": ["cpk"],
       "hint": "Cpk = min(usl - mean_mm, mean_mm - lsl) / (3 * std_mm)。分子取离公差界限更近的一侧，分母是 3σ；σ 要用 ddof=1 的结果。"
@@ -54,8 +54,8 @@
       "id": "l3-output",
       "label": "输出包含 Cpk 三位小数结果",
       "type": "stdout",
-      "op": "contains",
-      "expected": "Cpk 0.409",
+      "op": "regex",
+      "expected": "Cpk[^\\d-]*0\\.521",
       "hint": "检查打印格式是否用 {cpk:.3f}，以及 mean_mm、std_mm、out_of_spec 是否已经算对。"
     }
   ]

@@ -5,6 +5,7 @@ function freshState() {
   return {
     version: 1,
     progress: {},
+    practiceProgress: {},
     submissions: {},
     notes: {},
     snippets: [],
@@ -24,6 +25,16 @@ function sanitizeLoaded(parsed) {
   for (const [id, item] of Object.entries(asObject(parsed.progress))) {
     if (item && item.completed === true) {
       progress[id] = {
+        completed: true,
+        completedAt: typeof item.completedAt === "string" ? item.completedAt : null,
+      };
+    }
+  }
+
+  const practiceProgress = {};
+  for (const [id, item] of Object.entries(asObject(parsed.practiceProgress))) {
+    if (item && item.completed === true) {
+      practiceProgress[id] = {
         completed: true,
         completedAt: typeof item.completedAt === "string" ? item.completedAt : null,
       };
@@ -75,7 +86,7 @@ function sanitizeLoaded(parsed) {
         }
       : null;
 
-  return { version: 1, progress, submissions, notes, snippets, lastLocation };
+  return { version: 1, progress, practiceProgress, submissions, notes, snippets, lastLocation };
 }
 
 /**
@@ -124,6 +135,17 @@ export class LearningState {
   markComplete(moduleId) {
     if (this.isComplete(moduleId)) return false;
     this.data.progress[moduleId] = { completed: true, completedAt: new Date().toISOString() };
+    return true;
+  }
+
+  isPracticeComplete(questionId) {
+    return this.data.practiceProgress?.[questionId]?.completed === true;
+  }
+
+  markPracticeComplete(questionId) {
+    if (this.isPracticeComplete(questionId)) return false;
+    this.data.practiceProgress = this.data.practiceProgress || {};
+    this.data.practiceProgress[questionId] = { completed: true, completedAt: new Date().toISOString() };
     return true;
   }
 

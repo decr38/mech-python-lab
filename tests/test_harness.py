@@ -79,6 +79,33 @@ class HarnessTests(unittest.TestCase):
             )
         self.assertEqual(failures, [], "\n".join(failures))
 
+    def test_practice_bank_solutions_pass_checks(self) -> None:
+        bank = json.loads((ROOT / "content" / "practice" / "bank.json").read_text(encoding="utf-8"))
+        grading = json.loads((ROOT / "content" / "practice" / "grading.json").read_text(encoding="utf-8"))
+        failures: list[str] = []
+        for question in bank:
+            config = grading[question["id"]]
+            if "matplotlib" in config.get("packages", []) and importlib.util.find_spec("matplotlib") is None:
+                print(f"  {question['id']:<28} SKIP in native env (covered by the browser E2E test)")
+                continue
+            code = config.get("solution", question["solution"])
+            result = run(code, config["checks"])
+            if result["status"] != "success" or not result["all_passed"]:
+                bad = [
+                    f"{item['label']}: {item['message']} (line {item['line']})"
+                    for item in result["checks"]
+                    if not item["passed"]
+                ]
+                failures.append(
+                    f"{question['id']} status={result['status']} "
+                    f"error={result.get('error')} failures={bad}"
+                )
+            print(
+                f"  {question['id']:<28} {result['passed']}/{result['total']} checks"
+                f" · {result['duration_ms']} ms"
+            )
+        self.assertEqual(failures, [], "\n".join(failures))
+
     def test_syntax_error_reports_line(self) -> None:
         result = run("a = 1\nb = 2\nif True\n    c = 3\n", [])
         self.assertEqual(result["status"], "syntax_error")
